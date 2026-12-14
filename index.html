@@ -523,7 +523,38 @@ function drawAll(){drawHome();drawIssues();drawCal()}
 function load(){return api('getData').then(function(s){D=JSON.parse(s);if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();ping()})}
 function ping(){if(ls.get('ping8','')===TODAY)return;api('ping').then(function(){ls.set('ping8',TODAY)},function(){})}
 $('#preview').hidden=LIVE||!!API;drawChips();go('home');
-function start(){load().then(function(){var g=$('#gate');if(g)g.remove();if(ls.get('seatNew8',0))showSeat(true);if(LIVE&&google.script.url)google.script.url.getLocation(function(l){var i=l&&l.parameter&&l.parameter.i;if(i){go('issues');openIssue(String(i).toUpperCase())}});else if(API){var m=/[?&]i=([A-Za-z0-9]+)/.exec(location.search);if(m){go('issues');openIssue(m[1].toUpperCase())}}},
+function moveCode(){var t={s:normSeat(ls.get('seat8','')),g:GATE||'',m:mine.slice(0,20),l:liked.slice(0,200)};return btoa(unescape(encodeURIComponent(JSON.stringify(t)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function takeMove(){var m=/^#m=([A-Za-z0-9_-]+)/.exec(location.hash||'');if(!m)return;
+  try{var t=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));
+    if(t.s&&/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(t.s))&&!/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))){ls.set('seat8',normSeat(t.s));ls.set('seatNew8',0)}
+    if(t.g&&!GATE){GATE=String(t.g);ls.set('gate8',GATE)}
+    if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num])mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')})});ls.set('mine8',mine.slice(0,20))}
+    if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
+    takeMove.done=1}catch(e){}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
+var STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+var UA=navigator.userAgent||'',IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/Android/.test(UA),MOBILE=IOS||ANDROID,INAPP=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(UA);
+var deferredInstall=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;var b=$('#iGo');if(b)b.hidden=false});
+function needInstall(){return API&&MOBILE&&!STANDALONE&&ls.get('inst8',0)<Date.now()}
+function showInstall(next){var g=document.createElement('div');g.className='gate';g.id='inst';
+  var step=function(n,t){return '<div style="display:flex;gap:12px;align-items:flex-start;margin:14px 0"><b style="flex:none;width:26px;height:26px;border-radius:13px;background:var(--c2);color:var(--cl);display:grid;place-items:center;font-size:14px">'+n+'</b><div>'+t+'</div></div>'};
+  var how=INAPP?(step(1,'오른쪽 아래(또는 위) <b>⋮ / 공유</b> 버튼을 눌러 <b>'+(IOS?'Safari':'Chrome')+'로 열기</b>를 고르세요.')+step(2,'열린 '+(IOS?'Safari':'Chrome')+'에서 이 화면이 다시 나오면 안내대로 홈 화면에 추가해요.')+'<button class="btn soft" id="iExt" style="margin-top:8px">'+(IOS?'Safari':'Chrome')+'로 열기</button>')
+    :IOS?(step(1,'아래쪽 가운데 <b>공유 버튼</b>(네모에 위쪽 화살표)을 누르세요.')+step(2,'목록을 내려 <b>홈 화면에 추가</b>를 누르세요.')+step(3,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.'))
+    :(step(1,'아래 <b>홈 화면에 설치</b> 버튼을 누르세요. 버튼이 없으면 오른쪽 위 <b>⋮</b> 메뉴에서 <b>홈 화면에 추가</b>(또는 앱 설치)를 누르세요.')+step(2,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.')+'<button class="btn" id="iGo" style="margin-top:8px"'+(deferredInstall?'':' hidden')+'>홈 화면에 설치</button>');
+  var hasSeat=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
+  if(IOS&&(hasSeat||mine.length)){try{history.replaceState(null,'',location.pathname+location.search+'#m='+moveCode())}catch(e){}}
+  var carry=hasSeat?'<div class="hint" style="margin-top:16px;background:var(--warn);color:var(--sub)">이미 이 브라우저에서 쓰고 있었다면, 홈 화면 앱에서 처음 들어갈 때 <b>전에 받은 내 자리 코드가 있어요</b>를 눌러 아래 코드를 넣으세요. 같은 자리로 이어져요.<div style="font-size:22px;font-weight:700;color:var(--ink);margin-top:8px;letter-spacing:.04em">'+seatFmt()+'</div><button class="btn soft" id="iImg" style="margin-top:10px">이미지로 저장</button></div>':'';
+  g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">먼저 홈 화면에<br>앱으로 추가해 주세요</h1><p class="sub">홈 화면 앱으로 쓰면 <b>브라우저 기록을 지워도</b> 입장 상태, 내 자리 코드, 보낸 글 목록이 사라지지 않아요. 카톡에서 열 때마다 따로 저장되는 문제도 없어요.</p>'+
+  '<div style="margin-top:20px">'+how+'</div>'+
+  carry+'<div class="hint" style="margin-top:20px">추가한 다음에는 <b>홈 화면 아이콘으로만</b> 여세요. 입장 코드는 거기서 처음 넣으면 돼요.</div></div></div>'+
+  '<div class="cta" style="bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))"><div class="wrap"><button class="btn soft" id="iLater">나중에 할게요 (이 브라우저에서 쓰기)</button></div></div>';
+  document.body.appendChild(g);
+  var ext=$('#iExt');if(ext)ext.onclick=function(){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)};
+  var go=$('#iGo');if(go)go.onclick=function(){if(!deferredInstall)return;deferredInstall.prompt();deferredInstall.userChoice.then(function(r){deferredInstall=null;if(r&&r.outcome==='accepted'){go.hidden=true;$('#inst .h1').innerHTML='설치됐어요.<br>홈 화면 아이콘으로 여세요'}})};
+  var im=$('#iImg');if(im)im.onclick=function(){saveImage('','',[['내 자리 코드',seatFmt()]],'내 자리 코드','홈 화면 앱 입장 화면에서 넣으세요.')};
+  $('#iLater').onclick=function(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}ls.set('inst8',Date.now()+7*864e5);g.remove();next()}}
+function start(){takeMove();if(needInstall())return showInstall(start2);start2()}
+function start2(){load().then(function(){var g=$('#gate');if(g)g.remove();if(ls.get('seatNew8',0))showSeat(true);if(LIVE&&google.script.url)google.script.url.getLocation(function(l){var i=l&&l.parameter&&l.parameter.i;if(i){go('issues');openIssue(String(i).toUpperCase())}});else if(API){var m=/[?&]i=([A-Za-z0-9]+)/.exec(location.search);if(m){go('issues');openIssue(m[1].toUpperCase())}}},
   function(err){if(err&&err.message==='NEED_CODE')return showGate(!!GATE);if(err&&err.message==='FULL')return showGate(false,true);['#hIssues','#iList','#hEvents'].forEach(function(s){$(s).innerHTML=empty('불러오지 못했어요. 잠시 후 새로고침해 주세요.')})})}
 function showSeat(first){ls.set('seatNew8',0);var g=document.createElement('div');g.className='gate';g.id='seatPg';var code=seatFmt();
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">'+(first?'들어왔어요.<br>내 자리 코드를 챙겨 두세요':'내 자리 코드')+'</h1><p class="sub">브라우저 기록을 지우거나 휴대폰을 바꾸면 이 코드로 같은 자리에 다시 들어와요.'+info('seat')+'</p>'+
