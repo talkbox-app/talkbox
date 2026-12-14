@@ -19,7 +19,7 @@
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
 if(m){id=m[1];try{localStorage.setItem('srv8',id)}catch(e){}}else if(/^[A-Za-z0-9_-]{20,}$/.test(sv)&&((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true))id=sv;/* 기억한 서버는 홈 화면 앱으로 열 때만 씁니다. 주소만 있는 링크는 늘 8선거구 */
 if(id&&DEF&&DEF.indexOf('/s/'+id+'/')<0){window.SOTONG_API='https://script.google.com/macros/s/'+id+'/exec';
-/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8)$/,sfx='@'+id.slice(-12);
+/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8|recTip8)$/,sfx='@'+id.slice(-12);
 P.getItem=function(k){return g.call(this,this===localStorage&&K.test(k)?k+sfx:k)};P.setItem=function(k,v){return st.call(this,this===localStorage&&K.test(k)?k+sfx:k,v)};P.removeItem=function(k){return rm.call(this,this===localStorage&&K.test(k)?k+sfx:k)}}})();</script>
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -176,6 +176,11 @@ nav.tab button[aria-current=page]{color:var(--ink)}
 .reBox{margin-top:10px}
 .reBox .in{min-height:72px}
 .gate{position:fixed;inset:0;z-index:80;background:var(--bg);overflow-y:auto}
+.mdl{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:mdlIn .15s ease-out}
+.mdl .box{width:100%;max-width:420px;background:var(--bg);color:var(--ink);border-radius:24px;padding:28px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.mdl h2{font-size:21px;font-weight:700;line-height:1.35;margin:0 0 10px}.mdl p{font-size:16px;line-height:1.6;color:var(--sub);margin:0 0 22px}
+.mdl .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mdl .btn{min-height:56px}.mdl .btn.red{background:var(--red);color:#fff}
+@keyframes mdlIn{from{opacity:0}to{opacity:1}}
 .gate .flow{padding-top:calc(72px + env(safe-area-inset-top))}
 .gate .in{text-align:center;font-size:22px;font-weight:700;letter-spacing:.08em;margin-top:28px}
 .toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:rgba(25,31,40,.92);color:#fff;padding:13px 20px;border-radius:14px;font-size:15px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:88vw;text-align:center}
@@ -313,6 +318,12 @@ function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 var TODAY=ymd(new Date());
 function ago(s){var n=dnum(TODAY)-dnum(s);return isNaN(n)?'':n<=0?'오늘':n===1?'어제':n<7?n+'일 전':md(s)}
 var ls={get:function(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+/* 지우기처럼 되돌릴 수 없는 일 앞에 띄우는 확인 창 (카톡 안 브라우저에서도 보기 좋게 앱 모양으로). 기본은 취소 */
+function ask(o){return new Promise(function(res){var w=document.createElement('div');w.className='mdl';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+  w.innerHTML='<div class="box"><h2>'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p>'+(o.only?'<button class="btn" data-a="1">'+esc(o.only)+'</button>':'<div class="row"><button class="btn gray" data-a="0">'+esc(o.no||'취소')+'</button><button class="btn '+(o.safe?'':'red')+'" data-a="1">'+esc(o.yes||'지우기')+'</button></div>')+'</div>';
+  var done=function(v){document.removeEventListener('keydown',key);w.remove();res(v)},key=function(e){if(e.key==='Escape')done(false)};
+  w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(b)return done(b.dataset.a==='1');if(e.target===w)done(false)});document.addEventListener('keydown',key);
+  document.body.appendChild(w);setTimeout(function(){var c=w.querySelector('[data-a="0"]')||w.querySelector('[data-a]');if(c)c.focus()},30)})}
 function toast(m){if(m==='FULL')m=FULLMSG;if(m==='NEED_CODE'){GATE='';try{localStorage.removeItem('gate8')}catch(e){}showGate(true);return}var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
 function copy(text,msg){var done=function(){toast(msg||'복사했어요. 메모장에 붙여 두세요')};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,fallback);else fallback();
@@ -481,10 +492,10 @@ function drawTalk(){var h='',s=T.step,back='<button class="back" id="tBack"><svg
     '<div class="hint"><b>이름, 사번, 특정 날짜나 조</b>처럼 본인이 짐작될 내용은 빼 주세요.</div></div>'+cta('아무도 모르게 보내기','tSend');
   else if(s===4)h='<div class="flow" style="padding-top:28px"><h1 class="h1">대의원에게만<br>전달했어요</h1><p class="sub">아래 두 가지가 있어야 진행과 답변을 볼 수 있어요.'+info('code')+'</p>'+
     '<div class="codes"><div><span>접수번호</span><b>'+esc(T.num)+'</b></div><div><span>확인코드</span><b>'+esc(T.code)+'</b></div></div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="imgR">이미지로 저장</button><button class="btn soft" id="copyR">번호 복사</button></div><button class="btn soft" id="recR" style="margin-top:8px;width:100%">'+REC_LABEL+'</button><p class="meta" style="margin-top:10px;text-align:center">잃어버리면 대의원도 다시 찾아 드릴 수 없어요.</p>'+WARN+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="imgR">이미지로 저장</button><button class="btn soft" id="copyR">번호 복사</button></div>'+recTip()+'<p class="meta" style="margin-top:10px;text-align:center">잃어버리면 대의원도 다시 찾아 드릴 수 없어요.</p>'+WARN+
     '<label class="check"><input type="checkbox" id="keep" checked> 이 휴대폰에 번호와 코드 저장하기 (글 내용은 저장하지 않아요). 남과 같이 쓰는 폰이면 꺼 주세요.</label></div>'+cta('확인','tDone');
   else h='<div class="flow">'+(s===9?'':back)+'<h1 class="h1">보낸 글 확인</h1><p class="sub">접수번호와 확인코드가 둘 다 맞아야 볼 수 있어요.'+info('code')+'</p>'+
-    (mine.length?'<div class="sect" style="padding:0;margin:28px 0 0"><h2 style="font-size:17px">이 휴대폰에서 보낸 글 '+mine.length+'</h2><button id="forget">모두 지우기</button></div><div class="list" id="mineList" style="margin:4px -24px 0">'+mine.map(function(m){return '<div class="li" style="padding-right:4px"><button class="tx" data-mine="'+esc(m.num)+'" style="text-align:left"><div class="t">'+esc(m.num)+(m.kind?' · '+esc(m.kind):'')+'</div><div class="s">'+(m.date?md(m.date)+' 보냄 · ':'')+'코드 '+esc(m.code)+'</div></button><span class="r" data-st="'+esc(m.num)+'" style="color:var(--mute)">확인 중</span><button data-del="'+esc(m.num)+'" aria-label="이 기기에서 지우기" style="min-width:40px;height:40px;color:var(--mute);font-size:13px">지우기</button></div>'}).join('')+'</div><button class="btn soft" id="recL" style="margin-top:14px;width:100%">'+REC_LABEL+'</button><div class="band" style="margin:20px -24px"></div><p class="meta">다른 번호 직접 넣기</p>':'')+
+    (mine.length?'<div class="sect" style="padding:0;margin:28px 0 0"><h2 style="font-size:17px">이 휴대폰에서 보낸 글 '+mine.length+'</h2><button id="forget">모두 지우기</button></div><div class="list" id="mineList" style="margin:4px -24px 0">'+mine.map(function(m){return '<div class="li" style="padding-right:4px"><button class="tx" data-mine="'+esc(m.num)+'" style="text-align:left"><div class="t">'+esc(m.num)+(m.kind?' · '+esc(m.kind):'')+'</div><div class="s">'+(m.date?md(m.date)+' 보냄 · ':'')+'코드 '+esc(m.code)+'</div></button><span class="r" data-st="'+esc(m.num)+'" style="color:var(--mute)">확인 중</span><button data-del="'+esc(m.num)+'" aria-label="이 기기에서 지우기" style="min-width:40px;height:40px;color:var(--mute);font-size:13px">지우기</button></div>'}).join('')+'</div><button class="btn soft" id="recL" style="margin-top:14px;width:100%">'+REC_LABEL+'</button>'+recNote()+'<div class="band" style="margin:20px -24px"></div><p class="meta">다른 번호 직접 넣기</p>':'')+
     '<label class="field" for="cNum">접수번호</label><input class="in" id="cNum" placeholder="G12" autocomplete="off" autocapitalize="characters">'+
     '<label class="field" for="cCode">확인코드</label><input class="in" id="cCode" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters"><div id="cOut"></div>'+
     '<div class="hint" style="margin-top:28px"><b>번호나 코드를 잃어버렸나요?</b><br>누가 보냈는지 남기지 않기 때문에 대의원도 다시 찾아 드릴 수 없어요. 새로 보내면서 내용 첫 줄에 "지난번 ○○ 건 이어서"라고 적어 주세요. 대의원이 이어서 처리해요.</div></div>'+cta('확인하기','cGo');
@@ -500,15 +511,16 @@ $('#talk').addEventListener('click',function(e){var t=e.target,k=t.closest('[dat
     t.disabled=true;t.textContent='보내는 중';SENDING=true;
     var T0=T.kind;api('submitGrievance',{kind:T.kind,cat:T.cat,title:T.title,body:T.body}).then(function(r){SENDING=false;ls.set('sent8',{f:fp,t:Date.now()});T={step:4,num:r.num,code:r.code,kind:T0};drawTalk();
       var kind=T0;var save=function(on){mine=mine.filter(function(x){return x.num!==r.num});if(on)mine.unshift({num:r.num,code:r.code,date:TODAY,kind:kind});ls.set('mine8',mine.slice(0,20))};save(true);
-      $('#keep').addEventListener('change',function(){save(this.checked)})},
+      $('#keep').addEventListener('change',function(){var cb=this;if(cb.checked)return save(true);cb.checked=true;ask({title:'이 접수를 지울까요?',body:'이 휴대폰 목록에서만 '+r.num+' 번호와 확인코드를 지워요. 보낸 글은 그대로 남아요. 지우기 전에 이미지로 저장해 두세요.'}).then(function(ok){if(ok){cb.checked=false;save(false);toast('이 휴대폰에서 지웠어요')}})})},
      function(err){SENDING=false;t.disabled=false;t.dataset.sure='';t.textContent='다시 보내기';if(err.message===NET_DOWN||err.message===NET_SLOW){ls.set('sent8',{f:fp,t:Date.now()});toast('연결이 끊겨 보내졌는지 확인되지 않아요. 다시 보내면 두 번 갈 수 있어요')}else toast(err.message)});return}
   if(t.id==='copyR'){copy('접수번호 '+T.num+' / 확인코드 '+T.code);return}
   if(t.id==='recR'||t.id==='recL'){sendRecover(t);return}
+  if(t.id==='recX'){ls.set('recTip8',1);var tp=$('#recTip');if(tp)tp.remove();toast('보낸 글 확인 화면에서 언제든 저장할 수 있어요');return}
   if(t.id==='imgR'){saveImage(T.num,T.code);return}
-  var dl=t.closest('[data-del]');if(dl){mine=mine.filter(function(x){return x.num!==dl.dataset.del});ls.set('mine8',mine);drawTalk();toast('이 휴대폰에서 지웠어요');return}
+  var dl=t.closest('[data-del]');if(dl){var dn=dl.dataset.del;ask({title:'이 접수를 지울까요?',body:'이 휴대폰 목록에서만 '+dn+' 번호와 확인코드를 지워요. 대의원에게 보낸 글은 그대로 남지만, 번호와 코드가 없으면 진행과 답변을 다시 볼 수 없어요.'}).then(function(ok){if(!ok)return;mine=mine.filter(function(x){return x.num!==dn});ls.set('mine8',mine);drawTalk();toast('이 휴대폰에서 지웠어요')});return}
   if(t.id==='tDone'){T={step:0};drawTalk();return}
   var b=t.closest('[data-mine]');if(b){var m=mine.filter(function(x){return x.num===b.dataset.mine})[0];$('#cNum').value=m.num;$('#cCode').value=m.code;check();return}
-  if(t.id==='forget'){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='한 번 더 누르면 모두 지움';return}mine=[];ls.set('mine8',[]);drawTalk();toast('이 휴대폰에서 모두 지웠어요');return}
+  if(t.id==='forget'){ask({title:'보낸 글 '+mine.length+'개를 모두 지울까요?',body:'이 휴대폰 목록에서만 번호와 확인코드를 지워요. 대의원에게 보낸 글은 그대로 남지만, 번호와 코드가 없으면 진행과 답변을 다시 볼 수 없어요.',yes:'모두 지우기'}).then(function(ok){if(!ok)return;mine=[];ls.set('mine8',[]);drawTalk();toast('이 휴대폰에서 모두 지웠어요')});return}
   if(t.id==='cGo')check()});
 function saveImage(num,code,boxes,head,foot){boxes=boxes||[['접수번호',num],['확인코드',code]];var W=720,H=900,c=document.createElement('canvas');c.width=W;c.height=H;var x=c.getContext('2d'),F='"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif';
   x.fillStyle='#ffffff';x.fillRect(0,0,W,H);x.fillStyle='#8b95a1';x.font='600 30px '+F;x.fillText(DIST+' 소통창구 · 보낸 글 확인용',60,110);
@@ -584,11 +596,16 @@ function showInstall(next){var g=document.createElement('div');g.className='gate
   var go=$('#iGo');if(go)go.onclick=function(){if(!deferredInstall)return;deferredInstall.prompt();deferredInstall.userChoice.then(function(r){deferredInstall=null;if(r&&r.outcome==='accepted'){go.hidden=true;$('#inst .h1').innerHTML='설치됐어요.<br>홈 화면 아이콘으로 여세요'}})};
   var im=$('#iImg');if(im)im.onclick=function(){saveImage('','',[['내 자리 코드',seatFmt()]],'내 자리 코드','홈 화면 앱 입장 화면에서 넣으세요.')};
   $('#iLater').onclick=function(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}ls.set('inst8',Date.now()+7*864e5);g.remove();next()}}
-/* ---------- 새 폰 되찾기 (카톡 나에게 보내기) ----------
+/* ---------- 내 기록 되찾기 링크 (카톡 나와의 채팅에 저장) ----------
    되찾기 비밀값(R)은 이 휴대폰과 카톡 링크에만 있어요. 기록(자리 코드·보낸 글 목록·공감)은 휴대폰에서 R로 잠가서(AES-GCM)
    서버 saveBackup(key,id,blob)에 맡기고, 새 폰은 링크의 R로 loadBackup(key,id)를 불러 풉니다. 서버는 R을 모릅니다. */
 var SENDING=false,REC=null,HASCRYPTO=!!(window.crypto&&crypto.subtle&&window.TextEncoder);
-var REC_LABEL='카톡으로 나에게 보내기 (새 폰 되찾기)',REC_NOTE='새 휴대폰에서 이 링크를 누르면 자리 코드와 보낸 글 목록이 그대로 돌아와요.';
+var REC_LABEL='카톡 나와의 채팅에 저장해 두기',REC_NOTE='로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크만 저장해 두면 언제든 되찾을 수 있어요.',REC_LOCK='내용은 잠겨 있어서 대의원도 볼 수 없어요.';
+function recNote(){return '<p class="meta" style="margin-top:8px;line-height:1.55">'+REC_NOTE+'</p><p class="meta" style="margin-top:2px;font-size:13px">🔒 '+REC_LOCK+'</p>'}
+/* 접수 직후 한 번만 권하는 카드 (이미 저장했으면 자동으로 담겼다고만 알림) */
+function recTip(){if(ls.get('rk8',''))return '<p class="meta" style="margin-top:10px;text-align:center">✓ 카톡에 저장해 둔 링크에 이 접수도 자동으로 담겼어요.</p>';
+  if(ls.get('recTip8',0))return '<button class="btn soft" id="recR" style="margin-top:8px;width:100%">'+REC_LABEL+'</button>'+recNote();
+  return '<div class="hint" id="recTip" style="margin-top:14px"><b>답변 확인하려면 저장해 두세요</b><br>'+REC_NOTE+'<button class="btn" id="recR" style="margin-top:12px;min-height:52px">'+REC_LABEL+'</button><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span style="font-size:13px">🔒 '+REC_LOCK+'</span><button id="recX" style="color:var(--mute);font-size:14px;min-height:40px;padding:0 4px">다음에 할게요</button></div></div>'}
 function fpOf(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return String(h>>>0)+':'+t.length}
 function b64u(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function ub64(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
@@ -606,8 +623,8 @@ function sendRecover(b){if(!HASCRYPTO)return toast('이 브라우저에서는 �
   var R=ls.get('rk8','');if(!R){R=b64u(crypto.getRandomValues(new Uint8Array(18)));ls.set('rk8',R)}
   var old=b.textContent;b.disabled=true;b.textContent='링크 만드는 중';
   bkSave().then(function(){b.disabled=false;b.textContent=old;
-    var txt='['+DIST+' 소통창구] 새 폰 되찾기 링크\n나만 보관하세요. 남에게 보내지 마세요.\n새 휴대폰에서 이 링크를 누르면 내 자리 코드와 보낸 글 목록이 돌아와요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 보내 두세요';
-    if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('카톡 나와의 채팅에 보냈으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)},
+    var txt='['+DIST+' 소통창구] 내 기록 되찾기 링크\n로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크를 누르면 언제든 되찾을 수 있어요.\n'+REC_LOCK+' 남에게 보내지 마세요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 저장해 두세요';
+    if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('나와의 채팅에 저장했으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)},
    function(e){b.disabled=false;b.textContent=old;toast(e.message)})}
 function takeRecover(){var m=/(?:^#|&)r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.hash||'')||/[?&]r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.search||'');if(!m)return;
   REC=m[1];if(m[2]&&!GATE){try{GATE=decodeURIComponent(m[2])}catch(e){}if(GATE)ls.set('gate8',GATE)}
@@ -616,10 +633,10 @@ function restore(){var R=REC;if(!R)return Promise.resolve();if(!HASCRYPTO){REC=n
   var had=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))&&!ls.get('seatNew8',0),hadSeat=normSeat(ls.get('seat8',''));
   return rkeys(R).then(function(k){return api('loadBackup',k.id).then(function(blob){var u=ub64(blob);
     return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k.key,u.slice(12)).then(function(pt){var t=JSON.parse(new TextDecoder().decode(pt)),n=0;REC=null;ls.set('rk8',R);
-      var s=normSeat(t.s);if(/^[A-HJ-NP-Z2-9]{8}$/.test(s)&&s!==hadSeat&&(!had||confirm('이 휴대폰의 자리 코드를 되찾은 자리 코드로 바꿀까요?'))){ls.set('seat8',s);ls.set('seatNew8',0)}
+      var s=normSeat(t.s),swap=function(){ls.set('seat8',s);ls.set('seatNew8',0)};if(/^[A-HJ-NP-Z2-9]{8}$/.test(s)&&s!==hadSeat){if(!had)swap();else ask({title:'자리 코드를 바꿀까요?',body:'이 휴대폰의 지금 자리 코드를 지우고, 되찾은 자리 코드로 바꿔요.',yes:'바꾸기'}).then(function(ok){if(ok){swap();toast('되찾은 자리 코드로 바꿨어요')}})}
       if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num]){mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')});n++}});ls.set('mine8',mine.slice(0,20))}
       if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
-      setTimeout(function(){toast('되찾았어요. 자리 코드와 보낸 글 '+n+'개를 이 휴대폰에 넣었어요')},600)},function(){REC=null;toast('되찾기 링크가 손상됐어요. 카톡의 링크를 그대로 눌러 주세요')})},
+      setTimeout(function(){var sc=normSeat(ls.get('seat8',''));ask({title:'저장해 둔 기록을 되찾았어요',body:'이 휴대폰에 다시 넣었어요. 내 자리 코드 '+sc.slice(0,4)+'-'+sc.slice(4)+', 보낸 글 '+mine.length+'개'+(liked.length?', 공감 '+liked.length+'개':'')+'. 보낸 글은 말하기 → 보낸 글 확인에서 볼 수 있어요.',only:'확인'})},600)},function(){REC=null;toast('되찾기 링크가 손상됐어요. 카톡의 링크를 그대로 눌러 주세요')})},
    function(e){if(e&&e.message==='NEED_CODE')throw e;REC=null;toast(e&&e.message==='복구 링크가 맞지 않아요'?'되찾기 링크가 맞지 않거나 오래돼 지워졌어요':e.message)})})}
 function chromeIntent(){var u=location.origin+location.pathname,q=cleanQ(),hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
   var extra=[];if(hs||mine.length)extra.push('m='+moveCode());if(REC)extra.push('r='+REC+(GATE?'&g='+encodeURIComponent(GATE):''));
@@ -633,12 +650,12 @@ function showSeat(first){ls.set('seatNew8',0);var g=document.createElement('div'
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">'+(first?'들어왔어요.<br>내 자리 코드를 챙겨 두세요':'내 자리 코드')+'</h1><p class="sub">브라우저 기록을 지우거나 휴대폰을 바꾸면 이 코드로 같은 자리에 다시 들어와요.'+info('seat')+'</p>'+
   '<div class="codes" style="grid-template-columns:1fr"><div><span>내 자리 코드</span><b style="font-size:26px">'+code+'</b></div></div>'+
   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="sImg">이미지로 저장</button><button class="btn soft" id="sCopy">복사</button></div>'+
-  '<button class="btn soft" id="sRec" style="margin-top:8px;width:100%">'+REC_LABEL+'</button><p class="meta" style="margin-top:6px;text-align:center">'+REC_NOTE+'</p>'+
+  '<button class="btn soft" id="sRec" style="margin-top:8px;width:100%">'+REC_LABEL+'</button>'+recNote()+
   WARN+'<p class="meta" style="margin-top:14px">선거구 인원수만큼만 들어올 수 있어서, 이 코드 없이 다시 들어오면 새 자리를 써요. 이 코드는 내가 보낸 글과 연결되지 않아요.</p></div></div>'+
   '<div class="cta" style="bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))"><div class="wrap"><button class="btn" id="sOk">'+(first?'시작하기':'닫기')+'</button></div></div>';
   document.body.appendChild(g);$('#sOk').onclick=function(){g.remove()};$('#sCopy').onclick=function(){copy(DIST+' 소통창구 내 자리 코드 '+code)};
   $('#sRec').onclick=function(){sendRecover(this)};$('#sImg').onclick=function(){saveImage('','',[['내 자리 코드',code]],'내 자리 코드','다시 들어올 때 입장 화면에서 넣으세요.')}}
-var WARN='<div class="hint" style="background:var(--warn);color:var(--sub)"><b>⚠ 브라우저 기록을 지우면</b> 입장 상태, 내 자리 코드, 이 휴대폰에 저장된 보낸 글 목록이 모두 사라져요. 카톡으로 열었는지 크롬·사파리로 열었는지에 따라서도 따로 저장돼요. <b>카톡으로 나에게 보내기</b>로 되찾기 링크를 남기거나 <b>이미지로 저장</b>해 두세요.<br><br>이미지도 코드도 잃어버렸다면 괜찮아요. 고충은 새로 써 주세요. 첫 줄에 "지난번 ○○ 건 이어서"라고 적으면 대의원이 이어서 처리해요. 들어오지 못하면 대의원에게 자리를 비워 달라고 말해 주세요.</div>';
+var WARN='<div class="hint" style="background:var(--warn);color:var(--sub)"><b>⚠ 브라우저 기록을 지우면</b> 입장 상태, 내 자리 코드, 이 휴대폰에 저장된 보낸 글 목록이 모두 사라져요. 카톡으로 열었는지 크롬·사파리로 열었는지에 따라서도 따로 저장돼요. <b>카톡 나와의 채팅에 저장해 두기</b>로 링크를 남기거나 <b>이미지로 저장</b>해 두세요.<br><br>이미지도 코드도 잃어버렸다면 괜찮아요. 고충은 새로 써 주세요. 첫 줄에 "지난번 ○○ 건 이어서"라고 적으면 대의원이 이어서 처리해요. 들어오지 못하면 대의원에게 자리를 비워 달라고 말해 주세요.</div>';
 var FULLMSG='자리(선거구 인원수)가 다 찼어요. 전에 받은 내 자리 코드가 있으면 아래에 넣어 주세요. 없으면 대의원에게 자리를 비워 달라고 말해 주세요.';
 function showGate(wrong,full){if($('#gate'))return;var g=document.createElement('div');g.className='gate';g.id='gate';
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">8선거구 동료만<br>들어올 수 있어요</h1><p class="sub">카톡 단톡방에 공지된 <b>입장 코드</b>를 넣어 주세요. 한 번 넣으면 이 휴대폰에서는 다시 묻지 않아요.</p>'+
