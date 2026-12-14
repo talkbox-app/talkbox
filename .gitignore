@@ -1,0 +1,11 @@
+# 실수로 공개되지 않게 막는 파일들
+.DS_Store
+.clasp.json
+.clasprc.json
+appsscript.json
+*.gs
+.env
+.env.*
+*.pem
+*.key
+*.log
