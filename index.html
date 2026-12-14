@@ -15,11 +15,11 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>window.SOTONG_API='https://script.google.com/macros/s/AKfycbxaPQc1lqHQ42U-3XVZZ7tMRhoLx7trjS0m-kbusyUB1tpcRDafkHqy7knj-FIakUmU/exec';if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js')});</script>
 <script>/* 다른 선거구도 같은 화면을 쓰도록, 링크의 ?s=서버ID 또는 #s=서버ID 로 서버를 고릅니다. 없으면 8선거구 서버. */
-(function(){var DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
+(function(){var DEF=window.SOTONG_DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
 if(m){id=m[1];try{localStorage.setItem('srv8',id)}catch(e){}}else if(/^[A-Za-z0-9_-]{20,}$/.test(sv)&&((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true))id=sv;/* 기억한 서버는 홈 화면 앱으로 열 때만 씁니다. 주소만 있는 링크는 늘 8선거구 */
 if(id&&DEF&&DEF.indexOf('/s/'+id+'/')<0){window.SOTONG_API='https://script.google.com/macros/s/'+id+'/exec';
-/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8)$/,sfx='@'+id.slice(-12);
+/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8)$/,sfx='@'+id.slice(-12);
 P.getItem=function(k){return g.call(this,this===localStorage&&K.test(k)?k+sfx:k)};P.setItem=function(k,v){return st.call(this,this===localStorage&&K.test(k)?k+sfx:k,v)};P.removeItem=function(k){return rm.call(this,this===localStorage&&K.test(k)?k+sfx:k)}}})();</script>
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -269,8 +269,11 @@ function devId(){var id=normSeat(ls.get('seat8',''));if(!/^[A-HJ-NP-Z2-9]{8}$/.t
 function seatFmt(){var id=devId();return id.slice(0,4)+'-'+id.slice(4)}
 function api(fn){var had=GATE,args=[GATE+'|'+devId()].concat([].slice.call(arguments,1));return new Promise(function(res,rej){
   if(LIVE){var r=google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(new Error(e&&e.message?e.message:String(e)))});r[fn].apply(r,args)}
-  else if(API){fetch(API,{method:'POST',body:JSON.stringify({fn:fn,args:args}),redirect:'follow'}).then(function(x){return x.json()}).then(function(j){j&&j.ok?res(j.data):rej(new Error(j&&j.error||'오류가 났어요'))},function(){rej(new Error('연결이 안 돼요. 잠시 후 다시 시도해 주세요'))})}
-  else setTimeout(function(){try{if(String(args[0]).split('|')[0].toUpperCase().replace(/\s+/g,'')!=='8888')throw new Error('NEED_CODE');res(MOCK[fn].apply(null,args.slice(1)))}catch(e){rej(e)}},250)}).then(null,function(e){if(e&&e.message==='NEED_CODE'&&had&&!$('#gate'))toast('NEED_CODE');throw e})}
+  else if(API){var ac=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort()},30000);fetch(API,{method:'POST',body:JSON.stringify({fn:fn,args:args}),redirect:'follow',signal:ac?ac.signal:undefined}).then(function(x){return x.json()}).then(function(j){clearTimeout(tm);j&&j.ok?res(j.data):rej(new Error(j&&j.error||'오류가 났어요'))},function(e){clearTimeout(tm);rej(new Error(e&&e.name==='AbortError'?NET_SLOW:NET_DOWN))})}
+  else setTimeout(function(){try{if(String(args[0]).split('|')[0].toUpperCase().replace(/\s+/g,'')!=='8888')throw new Error('NEED_CODE');res(MOCK[fn].apply(null,args.slice(1)))}catch(e){rej(e)}},250)}).then(null,function(e){e=nice(e);if(e&&e.message==='NEED_CODE'&&had&&!$('#gate'))toast('NEED_CODE');throw e})}
+var NET_DOWN='연결이 안 돼요. 와이파이나 데이터를 확인하고 다시 해 주세요',NET_SLOW='응답이 늦어요. 잠시 후 다시 해 주세요';
+/* 서버 오류 문구를 동료가 알아듣는 말로 바꿉니다 */
+function nice(e){var m=String(e&&e.message||e||''),map={'잘못된 요청입니다':'요청이 올바르지 않아요. 앱을 새로고침한 뒤 다시 해 주세요','알 수 없는 요청입니다':'앱이 예전 버전이에요. 새로고침해 주세요','지금은 요청이 많습니다. 잠시 후 다시 시도해 주세요':'지금 요청이 몰렸어요. 1~2분 뒤 다시 해 주세요','잠시 후 다시 시도해 주세요':'잠시 후 다시 해 주세요'};if(map[m])return new Error(map[m]);if(/Lock|lock|잠금|timed out|시간이 초과/.test(m))return new Error('사람이 몰려 처리하지 못했어요. 잠시 후 다시 해 주세요');if(/^Exception:|TypeError|ReferenceError|Service invoked|Authorization|권한/.test(m))return new Error('서버에서 문제가 생겼어요. 잠시 후 다시 해 주세요. 계속되면 대의원에게 알려 주세요');return e instanceof Error?e:new Error(m)}
 var MOCK=(function(){
   var t=new Date(),ymd=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)},add=function(n){var d=new Date(t);d.setDate(d.getDate()+n);return ymd(d)};
   var D={today:ymd(t),url:'',grievances:7,gDone:3,
@@ -295,7 +298,9 @@ var MOCK=(function(){
    submitIssue:function(f){if(!f.title||f.body.length<5)throw new Error('제목과 내용을 적어 주세요');return'A9'},
    likeIssue:function(id,undo){var i=D.issues.filter(function(x){return x.id===id})[0];i.likes=Math.max(0,i.likes+(undo?-1:1));return i.likes},
    addComment:function(id,b,p){if(String(b).trim().length<2)throw new Error('댓글을 적어 주세요');var cs=D.issues.filter(function(x){return x.id===id})[0].comments,par=cs.filter(function(x){return x.id===p})[0];if(par&&par.parent)p=par.parent;var n='C'+(100+Math.floor(Math.random()*1e6));cs.push({id:n,date:D.today,body:b,parent:p||''});return n},
-   reportComment:function(){return true},ping:function(){return true}}})();
+   reportComment:function(){return true},ping:function(){return true},
+   saveBackup:function(id,blob){var m={};try{m=JSON.parse(localStorage.getItem('mockbk8'))||{}}catch(e){}m[id]=blob;localStorage.setItem('mockbk8',JSON.stringify(m));return true},
+   loadBackup:function(id){var m={};try{m=JSON.parse(localStorage.getItem('mockbk8'))||{}}catch(e){}if(!m[id])throw new Error('복구 링크가 맞지 않아요');return m[id]}}})();
 
 
 /* ---------- 도구 ---------- */
@@ -308,8 +313,8 @@ function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 var TODAY=ymd(new Date());
 function ago(s){var n=dnum(TODAY)-dnum(s);return isNaN(n)?'':n<=0?'오늘':n===1?'어제':n<7?n+'일 전':md(s)}
 var ls={get:function(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-function toast(m){if(m==='NEED_CODE'){GATE='';try{localStorage.removeItem('gate8')}catch(e){}showGate(true);return}var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
-function copy(text){var done=function(){toast('복사했어요. 메모장에 붙여 두세요')};
+function toast(m){if(m==='FULL')m=FULLMSG;if(m==='NEED_CODE'){GATE='';try{localStorage.removeItem('gate8')}catch(e){}showGate(true);return}var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
+function copy(text,msg){var done=function(){toast(msg||'복사했어요. 메모장에 붙여 두세요')};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(done,fallback);else fallback();
   function fallback(){var a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();ok?done():toast('복사가 안 돼요. 번호를 직접 적어 두세요')}}
 function empty(t){return '<div class="empty">'+esc(t)+'</div>'}
@@ -440,22 +445,28 @@ $('#page').addEventListener('click',function(e){var t=e.target;
     api('addComment',id2,b).then(function(){toast('익명 댓글을 남겼어요');return load()}).then(function(){if(openId===id2)refreshPage()},function(err){t.disabled=false;toast(err.message)});return}
   var r=t.closest('[data-report]');if(r){if(r.dataset.sure!=='1'){r.dataset.sure='1';r.textContent='한 번 더 누르면 신고';return}
     api('reportComment',r.dataset.report).then(function(){r.textContent='신고됨';r.disabled=true;toast('신고했어요. 대의원이 확인해요')},function(err){toast(err.message)});return}
-  var pc=t.closest('#pCats [data-c]');if(pc){P.cat=pc.dataset.c;[].forEach.call($('#pCats').children,function(x){x.setAttribute('aria-pressed',x===pc)});return}
+  var pc=t.closest('#pCats [data-c]');if(pc){P.cat=pc.dataset.c;[].forEach.call($('#pCats').children,function(x){x.setAttribute('aria-pressed',x===pc)});$('#pT').placeholder=exP(0);$('#pB').placeholder=exP(1);return}
   if(t.id==='pGo'){submitProposal(t)}});
 function refreshPage(){var i=issueById(openId);if(i){var y=$('#page').scrollTop;$('#pageBody').innerHTML=issueHtml(i);$('#page').scrollTop=y}}
 
 /* ---------- 안건 제안 (공개) ---------- */
 var P={cat:CATS[0]};
+/* 분류별 예시 문구 (입력칸 안의 흐린 글씨) */
+var EXG={'안전':['예: 지게차 통로 안전선이 지워져 위험해요','예: 어디서, 언제부터, 무엇이 위험한지 적어 주세요. 어떻게 바뀌면 좋을지도요.'],'근무환경':['예: 휴게실 정수기가 2주째 고장이에요','예: 정수기 물이 안 나와서 쉬는 시간에 물을 사러 나가요. 빨리 고쳐 주면 좋겠어요.'],'임금·수당':['예: 야간 수당이 명세서에 빠진 것 같아요','예: 몇 월 명세서에서 무엇이 빠졌거나 이상한지 적어 주세요. 금액은 대략이어도 괜찮아요.'],'근무시간·교대':['예: 교대 배치에서 불이익을 받는 것 같아요','예: 어떤 일이 반복되는지, 다른 사람과 무엇이 다른지 적어 주세요. 날짜·조는 빼 주세요.'],'복지':['예: 구내식당 메뉴가 너무 자주 겹쳐요','예: 식당·통근버스·휴가처럼 복지에서 불편한 점과 바라는 점을 적어 주세요.'],'기타':['예: 주차장 자리가 모자라 출근이 늦어져요','예: 위 분류에 없는 일도 괜찮아요. 무엇이 불편한지 편하게 적어 주세요.']};
+var EXP={'안전':['예: 지게차 통로 안전선 다시 칠하기','예: 통로 바닥 안전선이 지워져 보행자와 지게차 동선이 겹쳐요. 다시 칠하고 반사 표지를 붙여 주세요.'],'근무환경':['예: 2라인 휴게실 정수기 교체','예: 정수기가 자주 고장 나고 필터 교체일이 안 보여요. 교체하고 점검표를 붙여 주세요.'],'임금·수당':['예: 야간 수당 계산 기준 공개','예: 수당 계산 기준을 명세서나 게시판에 알기 쉽게 공개해 주세요.'],'근무시간·교대':['예: 교대 편성표 2주 전에 공지','예: 편성표가 늦게 나와 개인 일정을 잡기 어려워요. 2주 전에 공지해 주세요.'],'복지':['예: 구내식당 메뉴 다양하게','예: 같은 메뉴가 자주 겹쳐요. 월 1회 특식이나 선택 메뉴를 늘려 주세요.'],'기타':['예: 주차장 자리 더 확보','예: 교대 시간마다 주차 자리가 모자라요. 빈 부지를 임시 주차장으로 써 주세요.']};
+function exG(i){if(T.kind!=='고충')return i?'예: 회의 결과를 카톡방에 더 빨리 알려 주면 좋겠어요. 대의원만 읽어요.':'예: 회의 결과를 더 빨리 알려 주세요';var e=EXG[T.cat];return e?e[i]:(i?'대의원만 읽어요':'예: 교대 배치에서 불이익을 받는 것 같아요')}
+function exP(i){return (EXP[P.cat]||EXP['기타'])[i]}
 $('#propose').addEventListener('click',function(){openId=null;openPage('','<div class="flow"><h1 class="h1">모두와 함께 볼<br>안건을 제안해 주세요</h1><p class="sub">대의원이 확인한 뒤 모두에게 공개돼요.'+info('approve')+' 개인 사정이나 특정인 이야기는 <button data-go="talk" style="color:var(--cl);font-size:16px">말하기</button>로 보내 주세요.</p>'+
   '<div class="pills" id="pCats">'+CATS.map(function(c){return '<button type="button" data-c="'+esc(c)+'" aria-pressed="'+(c===P.cat)+'">'+esc(c)+'</button>'}).join('')+'</div>'+
-  '<label class="field" for="pT">제목</label><input class="in" id="pT" maxlength="60" placeholder="예: 2라인 휴게실 냉난방기 교체">'+
-  '<label class="field" for="pB">내용</label><textarea class="in" id="pB" maxlength="2000" placeholder="무엇이 문제이고 어떻게 바뀌면 좋을까요?"></textarea></div>'+
+  '<label class="field" for="pT">제목</label><input class="in" id="pT" maxlength="60" placeholder="'+esc(exP(0))+'">'+
+  '<label class="field" for="pB">내용</label><textarea class="in" id="pB" maxlength="2000" placeholder="'+esc(exP(1))+'"></textarea></div>'+
   '<div class="cta"><div class="wrap"><button class="btn" id="pGo">제안하기</button></div></div>')});
-function submitProposal(b){var t=$('#pT').value.trim(),body=$('#pB').value.trim();if(!t||body.length<5)return toast('제목과 내용을 5자 이상 적어 주세요');
+function submitProposal(b){var t=$('#pT').value.trim(),body=$('#pB').value.trim();if(!t||body.length<5)return toast('제목과 내용을 5자 이상 적어 주세요');if(SENDING)return;
+  var fp=fpOf(P.cat+'|'+t+'|'+body),last=ls.get('sentI8',null);if(last&&last.f===fp&&Date.now()-last.t<36e5&&b.dataset.dup!=='1'){b.dataset.dup='1';b.dataset.sure='1';b.textContent='같은 제안을 이미 보냈어요. 한 번 더 누르면 또 보내요';return}
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='모두에게 공개돼요. 한 번 더 누르면 제안';return}
-  b.disabled=true;b.textContent='보내는 중';
-  api('submitIssue',{cat:P.cat,title:t,body:body}).then(function(){$('#pageBody').innerHTML='<div class="flow" style="padding-top:60px"><h1 class="h1">제안을 받았어요</h1><p class="sub">대의원이 확인하면 안건 목록에 공개돼요.</p></div><div class="cta"><div class="wrap"><button class="btn" onclick="document.getElementById(\'pageBack\').click()">확인</button></div></div>'},
-   function(err){b.disabled=false;b.dataset.sure='';b.textContent='다시 제안하기';toast(err.message)})}
+  b.disabled=true;b.textContent='보내는 중';SENDING=true;
+  api('submitIssue',{cat:P.cat,title:t,body:body}).then(function(){SENDING=false;ls.set('sentI8',{f:fp,t:Date.now()});$('#pageBody').innerHTML='<div class="flow" style="padding-top:60px"><h1 class="h1">제안을 받았어요</h1><p class="sub">대의원이 확인하면 안건 목록에 공개돼요.</p></div><div class="cta"><div class="wrap"><button class="btn" onclick="document.getElementById(\'pageBack\').click()">확인</button></div></div>'},
+   function(err){SENDING=false;b.disabled=false;b.dataset.sure='';b.textContent='다시 제안하기';if(err.message===NET_DOWN||err.message===NET_SLOW){ls.set('sentI8',{f:fp,t:Date.now()});toast('연결이 끊겨 보내졌는지 확인되지 않아요. 안건 목록을 먼저 확인해 주세요')}else toast(err.message)})}
 
 /* ---------- 말하기 (블라인드 전용, 한 화면에 한 질문) ---------- */
 function cta(label,id,dis){return '<div class="cta"><div class="wrap"><button class="btn" id="'+id+'"'+(dis?' disabled':'')+'>'+label+'</button></div></div>'}
@@ -465,15 +476,15 @@ function drawTalk(){var h='',s=T.step,back='<button class="back" id="tBack"><svg
     '<button class="opt" data-kind="대의원에게"><span class="ic">'+I.msg+'</span><span><b>대의원에게 바라는 점</b><span>요청, 아쉬운 점, 불만</span></span></button></div>'+
     '<div class="list" style="margin:28px -24px 0"><button class="li" id="toCheck"><div class="tx"><div class="t">보낸 글 확인하기</div><div class="s">번호와 코드로 진행·답변 확인</div></div>'+CHEV+'</button></div></div>';
   else if(s===1)h='<div class="flow">'+back+'<h1 class="h1">어떤 일인가요?</h1><div class="pills" id="tCats">'+CATS.map(function(c){return '<button data-c="'+esc(c)+'" aria-pressed="'+(c===T.cat)+'">'+esc(c)+'</button>'}).join('')+'</div></div>'+cta('다음','tNext',!T.cat);
-  else if(s===2)h='<div class="flow">'+back+'<h1 class="h1">한 줄로 요약해 주세요</h1><label class="field" for="tT">요약</label><input class="in" id="tT" maxlength="60" value="'+esc(T.title)+'" placeholder="'+(T.kind==='고충'?'예: 교대 배치에서 불이익을 받는 것 같아요':'예: 회의 결과를 더 빨리 알려 주세요')+'"></div>'+cta('다음','tNext');
-  else if(s===3)h='<div class="flow">'+back+'<h1 class="h1">편하게 적어 주세요</h1><label class="field" for="tB">내용</label><textarea class="in" id="tB" maxlength="2000" placeholder="대의원만 읽어요">'+esc(T.body)+'</textarea>'+
+  else if(s===2)h='<div class="flow">'+back+'<h1 class="h1">한 줄로 요약해 주세요</h1><label class="field" for="tT">요약</label><input class="in" id="tT" maxlength="60" value="'+esc(T.title)+'" placeholder="'+esc(exG(0))+'"></div>'+cta('다음','tNext');
+  else if(s===3)h='<div class="flow">'+back+'<h1 class="h1">편하게 적어 주세요</h1><label class="field" for="tB">내용</label><textarea class="in" id="tB" maxlength="2000" placeholder="'+esc(exG(1))+'">'+esc(T.body)+'</textarea>'+
     '<div class="hint"><b>이름, 사번, 특정 날짜나 조</b>처럼 본인이 짐작될 내용은 빼 주세요.</div></div>'+cta('아무도 모르게 보내기','tSend');
   else if(s===4)h='<div class="flow" style="padding-top:28px"><h1 class="h1">대의원에게만<br>전달했어요</h1><p class="sub">아래 두 가지가 있어야 진행과 답변을 볼 수 있어요.'+info('code')+'</p>'+
     '<div class="codes"><div><span>접수번호</span><b>'+esc(T.num)+'</b></div><div><span>확인코드</span><b>'+esc(T.code)+'</b></div></div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="imgR">이미지로 저장</button><button class="btn soft" id="copyR">번호 복사</button></div><p class="meta" style="margin-top:10px;text-align:center">잃어버리면 대의원도 다시 찾아 드릴 수 없어요.</p>'+WARN+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="imgR">이미지로 저장</button><button class="btn soft" id="copyR">번호 복사</button></div><button class="btn soft" id="recR" style="margin-top:8px;width:100%">'+REC_LABEL+'</button><p class="meta" style="margin-top:10px;text-align:center">잃어버리면 대의원도 다시 찾아 드릴 수 없어요.</p>'+WARN+
     '<label class="check"><input type="checkbox" id="keep" checked> 이 휴대폰에 번호와 코드 저장하기 (글 내용은 저장하지 않아요). 남과 같이 쓰는 폰이면 꺼 주세요.</label></div>'+cta('확인','tDone');
   else h='<div class="flow">'+(s===9?'':back)+'<h1 class="h1">보낸 글 확인</h1><p class="sub">접수번호와 확인코드가 둘 다 맞아야 볼 수 있어요.'+info('code')+'</p>'+
-    (mine.length?'<div class="sect" style="padding:0;margin:28px 0 0"><h2 style="font-size:17px">이 휴대폰에서 보낸 글 '+mine.length+'</h2><button id="forget">모두 지우기</button></div><div class="list" id="mineList" style="margin:4px -24px 0">'+mine.map(function(m){return '<div class="li" style="padding-right:4px"><button class="tx" data-mine="'+esc(m.num)+'" style="text-align:left"><div class="t">'+esc(m.num)+(m.kind?' · '+esc(m.kind):'')+'</div><div class="s">'+(m.date?md(m.date)+' 보냄 · ':'')+'코드 '+esc(m.code)+'</div></button><span class="r" data-st="'+esc(m.num)+'" style="color:var(--mute)">확인 중</span><button data-del="'+esc(m.num)+'" aria-label="이 기기에서 지우기" style="min-width:40px;height:40px;color:var(--mute);font-size:13px">지우기</button></div>'}).join('')+'</div><div class="band" style="margin:20px -24px"></div><p class="meta">다른 번호 직접 넣기</p>':'')+
+    (mine.length?'<div class="sect" style="padding:0;margin:28px 0 0"><h2 style="font-size:17px">이 휴대폰에서 보낸 글 '+mine.length+'</h2><button id="forget">모두 지우기</button></div><div class="list" id="mineList" style="margin:4px -24px 0">'+mine.map(function(m){return '<div class="li" style="padding-right:4px"><button class="tx" data-mine="'+esc(m.num)+'" style="text-align:left"><div class="t">'+esc(m.num)+(m.kind?' · '+esc(m.kind):'')+'</div><div class="s">'+(m.date?md(m.date)+' 보냄 · ':'')+'코드 '+esc(m.code)+'</div></button><span class="r" data-st="'+esc(m.num)+'" style="color:var(--mute)">확인 중</span><button data-del="'+esc(m.num)+'" aria-label="이 기기에서 지우기" style="min-width:40px;height:40px;color:var(--mute);font-size:13px">지우기</button></div>'}).join('')+'</div><button class="btn soft" id="recL" style="margin-top:14px;width:100%">'+REC_LABEL+'</button><div class="band" style="margin:20px -24px"></div><p class="meta">다른 번호 직접 넣기</p>':'')+
     '<label class="field" for="cNum">접수번호</label><input class="in" id="cNum" placeholder="G12" autocomplete="off" autocapitalize="characters">'+
     '<label class="field" for="cCode">확인코드</label><input class="in" id="cCode" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters"><div id="cOut"></div>'+
     '<div class="hint" style="margin-top:28px"><b>번호나 코드를 잃어버렸나요?</b><br>누가 보냈는지 남기지 않기 때문에 대의원도 다시 찾아 드릴 수 없어요. 새로 보내면서 내용 첫 줄에 "지난번 ○○ 건 이어서"라고 적어 주세요. 대의원이 이어서 처리해요.</div></div>'+cta('확인하기','cGo');
@@ -484,12 +495,15 @@ $('#talk').addEventListener('click',function(e){var t=e.target,k=t.closest('[dat
   if(t.closest('#tBack')){if($('#tT'))T.title=$('#tT').value;if($('#tB'))T.body=$('#tB').value;T.step=T.step>=5?0:(T.step===2&&T.kind!=='고충'?0:T.step-1);drawTalk();return}
   if(t.closest('#toCheck')){T.step=5;drawTalk();return}
   if(t.id==='tNext'){if(T.step===2){T.title=$('#tT').value.trim();if(!T.title)return toast('한 줄 요약을 적어 주세요')}T.step++;drawTalk();return}
-  if(t.id==='tSend'){T.body=$('#tB').value.trim();if(T.body.length<5)return toast('내용을 5자 이상 적어 주세요');t.disabled=true;t.textContent='보내는 중';
-    var T0=T.kind;api('submitGrievance',{kind:T.kind,cat:T.cat,title:T.title,body:T.body}).then(function(r){T={step:4,num:r.num,code:r.code,kind:T0};drawTalk();
+  if(t.id==='tSend'){T.body=$('#tB').value.trim();if(T.body.length<5)return toast('내용을 5자 이상 적어 주세요');if(SENDING)return;
+    var fp=fpOf(T.kind+'|'+T.cat+'|'+T.title+'|'+T.body),last=ls.get('sent8',null);if(last&&last.f===fp&&Date.now()-last.t<36e5&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='같은 글을 이미 보냈어요. 한 번 더 누르면 또 보내요';toast('두 번 가지 않게, 보낸 글 확인에서 먼저 확인해 주세요');return}
+    t.disabled=true;t.textContent='보내는 중';SENDING=true;
+    var T0=T.kind;api('submitGrievance',{kind:T.kind,cat:T.cat,title:T.title,body:T.body}).then(function(r){SENDING=false;ls.set('sent8',{f:fp,t:Date.now()});T={step:4,num:r.num,code:r.code,kind:T0};drawTalk();
       var kind=T0;var save=function(on){mine=mine.filter(function(x){return x.num!==r.num});if(on)mine.unshift({num:r.num,code:r.code,date:TODAY,kind:kind});ls.set('mine8',mine.slice(0,20))};save(true);
       $('#keep').addEventListener('change',function(){save(this.checked)})},
-     function(err){t.disabled=false;t.textContent='다시 보내기';toast(err.message)});return}
+     function(err){SENDING=false;t.disabled=false;t.dataset.sure='';t.textContent='다시 보내기';if(err.message===NET_DOWN||err.message===NET_SLOW){ls.set('sent8',{f:fp,t:Date.now()});toast('연결이 끊겨 보내졌는지 확인되지 않아요. 다시 보내면 두 번 갈 수 있어요')}else toast(err.message)});return}
   if(t.id==='copyR'){copy('접수번호 '+T.num+' / 확인코드 '+T.code);return}
+  if(t.id==='recR'||t.id==='recL'){sendRecover(t);return}
   if(t.id==='imgR'){saveImage(T.num,T.code);return}
   var dl=t.closest('[data-del]');if(dl){mine=mine.filter(function(x){return x.num!==dl.dataset.del});ls.set('mine8',mine);drawTalk();toast('이 휴대폰에서 지웠어요');return}
   if(t.id==='tDone'){T={step:0};drawTalk();return}
@@ -534,26 +548,31 @@ function drawAll(){drawHome();drawIssues();drawCal()}
 function load(){return api('getData').then(function(s){D=JSON.parse(s);if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();ping()})}
 function ping(){if(ls.get('ping8','')===TODAY)return;api('ping').then(function(){ls.set('ping8',TODAY)},function(){})}
 $('#preview').hidden=LIVE||!!API;drawChips();go('home');loadMeta();
-function moveCode(){var t={s:normSeat(ls.get('seat8','')),g:GATE||'',m:mine.slice(0,20),l:liked.slice(0,200)};return btoa(unescape(encodeURIComponent(JSON.stringify(t)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
-function takeMove(){var m=/^#m=([A-Za-z0-9_-]+)/.exec(location.hash||'');if(!m)return;
+function moveCode(){var t={s:normSeat(ls.get('seat8','')),g:GATE||'',m:mine.slice(0,20),l:liked.slice(0,200),k:ls.get('rk8','')};return btoa(unescape(encodeURIComponent(JSON.stringify(t)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function takeMove(){var m=/^#m=([A-Za-z0-9_-]+)/.exec(location.hash||'')||/[?&]m=([A-Za-z0-9_-]+)/.exec(location.search||'');if(!m)return;
   try{var t=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))));
     if(t.s&&/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(t.s))&&!/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))){ls.set('seat8',normSeat(t.s));ls.set('seatNew8',0)}
     if(t.g&&!GATE){GATE=String(t.g);ls.set('gate8',GATE)}
     if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num])mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')})});ls.set('mine8',mine.slice(0,20))}
     if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
+    if(t.k&&/^[A-Za-z0-9_-]{16,}$/.test(t.k)&&!ls.get('rk8',''))ls.set('rk8',t.k);
     takeMove.done=1}catch(e){}
-  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){location.hash=''}}
+  try{history.replaceState(null,'',location.pathname+cleanQ())}catch(e){location.hash=''}}
+function cleanQ(){var q=(location.search||'').replace(/^\?/,'').split('&').filter(function(p){return p&&!/^(m|r|g)=/.test(p)}).join('&');return q?'?'+q:''}
 var STANDALONE=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
-var UA=navigator.userAgent||'',IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/Android/.test(UA),MOBILE=IOS||ANDROID,INAPP=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(UA);
+var UA=navigator.userAgent||'',SAMSUNG=/SamsungBrowser/i.test(navigator.userAgent||''),IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/Android/.test(UA),MOBILE=IOS||ANDROID,INAPP=/KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(UA);
 var deferredInstall=null;window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferredInstall=e;var b=$('#iGo');if(b)b.hidden=false});
 function needInstall(){return API&&MOBILE&&!STANDALONE&&ls.get('inst8',0)<Date.now()}
 function showInstall(next){var g=document.createElement('div');g.className='gate';g.id='inst';
   var step=function(n,t){return '<div style="display:flex;gap:12px;align-items:flex-start;margin:14px 0"><b style="flex:none;width:26px;height:26px;border-radius:13px;background:var(--c2);color:var(--cl);display:grid;place-items:center;font-size:14px">'+n+'</b><div>'+t+'</div></div>'};
-  var how=INAPP?(step(1,'오른쪽 아래(또는 위) <b>⋮ / 공유</b> 버튼을 눌러 <b>'+(IOS?'Safari':'Chrome')+'로 열기</b>를 고르세요.')+step(2,'열린 '+(IOS?'Safari':'Chrome')+'에서 이 화면이 다시 나오면 안내대로 홈 화면에 추가해요.')+'<button class="btn soft" id="iExt" style="margin-top:8px">'+(IOS?'Safari':'Chrome')+'로 열기</button>')
-    :IOS?(step(1,'아래쪽 가운데 <b>공유 버튼</b>(네모에 위쪽 화살표)을 누르세요.')+step(2,'목록을 내려 <b>홈 화면에 추가</b>를 누르세요.')+step(3,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.'))
-    :(step(1,'아래 <b>홈 화면에 설치</b> 버튼을 누르세요. 버튼이 없으면 오른쪽 위 <b>⋮</b> 메뉴에서 <b>홈 화면에 추가</b>(또는 앱 설치)를 누르세요.')+step(2,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.')+'<button class="btn" id="iGo" style="margin-top:8px"'+(deferredInstall?'':' hidden')+'>홈 화면에 설치</button>');
   var hasSeat=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
-  if(IOS&&(hasSeat||mine.length)){try{history.replaceState(null,'',location.pathname+location.search+'#m='+moveCode())}catch(e){}}
+  var devHelp=ANDROID?'<details style="margin-top:16px"><summary style="color:var(--sub);font-size:15px;cursor:pointer">휴대폰별로 자세히 보기</summary><div class="meta" style="line-height:1.7;margin-top:8px"><b>갤럭시 · 크롬</b>: 오른쪽 위 ⋮ → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b> → 설치.<br><b>갤럭시 · 삼성 인터넷</b>: 아래 ≡ 메뉴 → <b>현재 페이지 추가</b> → <b>홈 화면</b>. 잘 안 되면 위의 <b>Chrome으로 열기</b>를 써 주세요.<br><b>LG·샤오미 등</b>: 크롬에서 ⋮ → <b>홈 화면에 추가</b>.<br><b>카톡 안에서 열렸을 때</b>: 오른쪽 아래(또는 위) ⋮ → <b>다른 브라우저로 열기</b>.</div></details>':'';
+  var how=INAPP&&ANDROID?(step(1,'카톡 안에서는 앱으로 설치할 수 없어요. 아래 <b>Chrome으로 열기</b>를 누르세요.')+step(2,'Chrome에서 이 화면이 다시 나오면 <b>홈 화면에 설치</b>(또는 ⋮ → 홈 화면에 추가)를 눌러요.')+'<button class="btn" id="iChrome" style="margin-top:8px">Chrome으로 열기</button><button class="btn soft" id="iExt" style="margin-top:8px">다른 브라우저로 열기</button>'+devHelp)
+    :INAPP?(step(1,'오른쪽 아래(또는 위) <b>⋮ / 공유</b> 버튼을 눌러 <b>'+(IOS?'Safari':'Chrome')+'로 열기</b>를 고르세요.')+step(2,'열린 '+(IOS?'Safari':'Chrome')+'에서 이 화면이 다시 나오면 안내대로 홈 화면에 추가해요.')+'<button class="btn soft" id="iExt" style="margin-top:8px">'+(IOS?'Safari':'Chrome')+'로 열기</button>')
+    :ANDROID&&SAMSUNG?(step(1,'아래쪽 <b>≡ 메뉴</b> → <b>현재 페이지 추가</b> → <b>홈 화면</b>을 누르세요.')+step(2,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.')+'<button class="btn soft" id="iChrome" style="margin-top:8px">Chrome으로 열기 (더 쉬워요)</button>'+devHelp)
+    :IOS?(step(1,'아래쪽 가운데 <b>공유 버튼</b>(네모에 위쪽 화살표)을 누르세요.')+step(2,'목록을 내려 <b>홈 화면에 추가</b>를 누르세요.')+step(3,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.'))
+    :(step(1,'아래 <b>홈 화면에 설치</b> 버튼을 누르세요. 버튼이 없으면 오른쪽 위 <b>⋮</b> 메뉴에서 <b>홈 화면에 추가</b>(또는 앱 설치)를 누르세요.')+step(2,'홈 화면에 생긴 <b>소통창구</b> 아이콘으로 여세요.')+'<button class="btn" id="iGo" style="margin-top:8px"'+(deferredInstall?'':' hidden')+'>홈 화면에 설치</button>'+devHelp);
+  if((IOS||INAPP)&&(hasSeat||mine.length)){try{history.replaceState(null,'',location.pathname+location.search+'#m='+moveCode())}catch(e){}}
   var carry=hasSeat?'<div class="hint" style="margin-top:16px;background:var(--warn);color:var(--sub)">이미 이 브라우저에서 쓰고 있었다면, 홈 화면 앱에서 처음 들어갈 때 <b>전에 받은 내 자리 코드가 있어요</b>를 눌러 아래 코드를 넣으세요. 같은 자리로 이어져요.<div style="font-size:22px;font-weight:700;color:var(--ink);margin-top:8px;letter-spacing:.04em">'+seatFmt()+'</div><button class="btn soft" id="iImg" style="margin-top:10px">이미지로 저장</button></div>':'';
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">먼저 홈 화면에<br>앱으로 추가해 주세요</h1><p class="sub">홈 화면 앱으로 쓰면 <b>브라우저 기록을 지워도</b> 입장 상태, 내 자리 코드, 보낸 글 목록이 사라지지 않아요. 카톡에서 열 때마다 따로 저장되는 문제도 없어요.</p>'+
   '<div style="margin-top:20px">'+how+'</div>'+
@@ -561,21 +580,65 @@ function showInstall(next){var g=document.createElement('div');g.className='gate
   '<div class="cta" style="bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))"><div class="wrap"><button class="btn soft" id="iLater">나중에 할게요 (이 브라우저에서 쓰기)</button></div></div>';
   document.body.appendChild(g);
   var ext=$('#iExt');if(ext)ext.onclick=function(){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(location.href)};
+  var chr=$('#iChrome');if(chr)chr.onclick=function(){location.href=chromeIntent()};
   var go=$('#iGo');if(go)go.onclick=function(){if(!deferredInstall)return;deferredInstall.prompt();deferredInstall.userChoice.then(function(r){deferredInstall=null;if(r&&r.outcome==='accepted'){go.hidden=true;$('#inst .h1').innerHTML='설치됐어요.<br>홈 화면 아이콘으로 여세요'}})};
   var im=$('#iImg');if(im)im.onclick=function(){saveImage('','',[['내 자리 코드',seatFmt()]],'내 자리 코드','홈 화면 앱 입장 화면에서 넣으세요.')};
   $('#iLater').onclick=function(){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}ls.set('inst8',Date.now()+7*864e5);g.remove();next()}}
-function start(){takeMove();if(needInstall())return showInstall(start2);start2()}
+/* ---------- 새 폰 되찾기 (카톡 나에게 보내기) ----------
+   되찾기 비밀값(R)은 이 휴대폰과 카톡 링크에만 있어요. 기록(자리 코드·보낸 글 목록·공감)은 휴대폰에서 R로 잠가서(AES-GCM)
+   서버 saveBackup(key,id,blob)에 맡기고, 새 폰은 링크의 R로 loadBackup(key,id)를 불러 풉니다. 서버는 R을 모릅니다. */
+var SENDING=false,REC=null,HASCRYPTO=!!(window.crypto&&crypto.subtle&&window.TextEncoder);
+var REC_LABEL='카톡으로 나에게 보내기 (새 폰 되찾기)',REC_NOTE='새 휴대폰에서 이 링크를 누르면 자리 코드와 보낸 글 목록이 그대로 돌아와요.';
+function fpOf(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return String(h>>>0)+':'+t.length}
+function b64u(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function ub64(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(h){return new Uint8Array(h)})}
+function hex(u){return [].map.call(u,function(b){return('0'+b.toString(16)).slice(-2)}).join('')}
+function rkeys(R){return Promise.all([sha('sotong8-id:'+R),sha('sotong8-key:'+R)]).then(function(a){return crypto.subtle.importKey('raw',a[1],{name:'AES-GCM'},false,['encrypt','decrypt']).then(function(k){return{id:hex(a[0]),key:k}})})}
+function bkSave(){var R=ls.get('rk8','');if(!R||!HASCRYPTO)return Promise.resolve(false);
+  var body=JSON.stringify({v:1,s:normSeat(ls.get('seat8','')),m:mine.slice(0,20),l:liked.slice(0,200),d:TODAY});
+  return rkeys(R).then(function(k){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k.key,new TextEncoder().encode(body)).then(function(ct){var u=new Uint8Array(12+ct.byteLength);u.set(iv);u.set(new Uint8Array(ct),12);return api('saveBackup',k.id,b64u(u))})})}
+var bkT=0;function bkLater(){if(!ls.get('rk8','')||!HASCRYPTO)return;clearTimeout(bkT);bkT=setTimeout(function(){bkSave().then(null,function(){})},1500)}
+(function(){var set0=ls.set;ls.set=function(k,v){set0(k,v);if(/^(mine8|liked8|seat8)$/.test(k))bkLater()}})();
+function recLink(R){var sid=(/\/macros\/s\/([A-Za-z0-9_-]+)\/exec/.exec(API)||[])[1],q=sid&&API!==window.SOTONG_DEF?'?s='+sid:'';
+  return location.origin+location.pathname+q+'#r='+R+(GATE?'&g='+encodeURIComponent(GATE):'')}
+function sendRecover(b){if(!HASCRYPTO)return toast('이 브라우저에서는 되찾기 링크를 만들 수 없어요. 이미지로 저장해 주세요');
+  var R=ls.get('rk8','');if(!R){R=b64u(crypto.getRandomValues(new Uint8Array(18)));ls.set('rk8',R)}
+  var old=b.textContent;b.disabled=true;b.textContent='링크 만드는 중';
+  bkSave().then(function(){b.disabled=false;b.textContent=old;
+    var txt='['+DIST+' 소통창구] 새 폰 되찾기 링크\n나만 보관하세요. 남에게 보내지 마세요.\n새 휴대폰에서 이 링크를 누르면 내 자리 코드와 보낸 글 목록이 돌아와요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 보내 두세요';
+    if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('카톡 나와의 채팅에 보냈으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)},
+   function(e){b.disabled=false;b.textContent=old;toast(e.message)})}
+function takeRecover(){var m=/(?:^#|&)r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.hash||'')||/[?&]r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.search||'');if(!m)return;
+  REC=m[1];if(m[2]&&!GATE){try{GATE=decodeURIComponent(m[2])}catch(e){}if(GATE)ls.set('gate8',GATE)}
+  try{history.replaceState(null,'',location.pathname+cleanQ())}catch(e){location.hash=''}}
+function restore(){var R=REC;if(!R)return Promise.resolve();if(!HASCRYPTO){REC=null;toast('이 브라우저에서는 되찾을 수 없어요. Chrome이나 Safari로 열어 주세요');return Promise.resolve()}
+  var had=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))&&!ls.get('seatNew8',0),hadSeat=normSeat(ls.get('seat8',''));
+  return rkeys(R).then(function(k){return api('loadBackup',k.id).then(function(blob){var u=ub64(blob);
+    return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k.key,u.slice(12)).then(function(pt){var t=JSON.parse(new TextDecoder().decode(pt)),n=0;REC=null;ls.set('rk8',R);
+      var s=normSeat(t.s);if(/^[A-HJ-NP-Z2-9]{8}$/.test(s)&&s!==hadSeat&&(!had||confirm('이 휴대폰의 자리 코드를 되찾은 자리 코드로 바꿀까요?'))){ls.set('seat8',s);ls.set('seatNew8',0)}
+      if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num]){mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')});n++}});ls.set('mine8',mine.slice(0,20))}
+      if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
+      setTimeout(function(){toast('되찾았어요. 자리 코드와 보낸 글 '+n+'개를 이 휴대폰에 넣었어요')},600)},function(){REC=null;toast('되찾기 링크가 손상됐어요. 카톡의 링크를 그대로 눌러 주세요')})},
+   function(e){if(e&&e.message==='NEED_CODE')throw e;REC=null;toast(e&&e.message==='복구 링크가 맞지 않아요'?'되찾기 링크가 맞지 않거나 오래돼 지워졌어요':e.message)})})}
+function chromeIntent(){var u=location.origin+location.pathname,q=cleanQ(),hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
+  var extra=[];if(hs||mine.length)extra.push('m='+moveCode());if(REC)extra.push('r='+REC+(GATE?'&g='+encodeURIComponent(GATE):''));
+  var full=u+(q?q+(extra.length?'&':''):(extra.length?'?':''))+extra.join('&');
+  return 'intent://'+full.replace(/^https:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(full)+';end'}
+function start(){takeMove();takeRecover();var go=function(){if(needInstall())return showInstall(start2);start2()};
+  if(REC&&GATE)restore().then(go,function(e){if(e&&e.message==='NEED_CODE'){GATE='';try{localStorage.removeItem('gate8')}catch(x){}if(!$('#gate'))showGate(true)}else go()});else go()}
 function start2(){load().then(function(){var g=$('#gate');if(g)g.remove();if(ls.get('seatNew8',0))showSeat(true);if(LIVE&&google.script.url)google.script.url.getLocation(function(l){var i=l&&l.parameter&&l.parameter.i;if(i){go('issues');openIssue(String(i).toUpperCase())}});else if(API){var m=/[?&]i=([A-Za-z0-9]+)/.exec(location.search);if(m){go('issues');openIssue(m[1].toUpperCase())}}},
   function(err){if(err&&err.message==='NEED_CODE')return showGate(!!GATE);if(err&&err.message==='FULL')return showGate(false,true);['#hIssues','#iList','#hEvents'].forEach(function(s){$(s).innerHTML=empty('불러오지 못했어요. 잠시 후 새로고침해 주세요.')})})}
 function showSeat(first){ls.set('seatNew8',0);var g=document.createElement('div');g.className='gate';g.id='seatPg';var code=seatFmt();
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">'+(first?'들어왔어요.<br>내 자리 코드를 챙겨 두세요':'내 자리 코드')+'</h1><p class="sub">브라우저 기록을 지우거나 휴대폰을 바꾸면 이 코드로 같은 자리에 다시 들어와요.'+info('seat')+'</p>'+
   '<div class="codes" style="grid-template-columns:1fr"><div><span>내 자리 코드</span><b style="font-size:26px">'+code+'</b></div></div>'+
   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn soft" id="sImg">이미지로 저장</button><button class="btn soft" id="sCopy">복사</button></div>'+
+  '<button class="btn soft" id="sRec" style="margin-top:8px;width:100%">'+REC_LABEL+'</button><p class="meta" style="margin-top:6px;text-align:center">'+REC_NOTE+'</p>'+
   WARN+'<p class="meta" style="margin-top:14px">선거구 인원수만큼만 들어올 수 있어서, 이 코드 없이 다시 들어오면 새 자리를 써요. 이 코드는 내가 보낸 글과 연결되지 않아요.</p></div></div>'+
   '<div class="cta" style="bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom))"><div class="wrap"><button class="btn" id="sOk">'+(first?'시작하기':'닫기')+'</button></div></div>';
   document.body.appendChild(g);$('#sOk').onclick=function(){g.remove()};$('#sCopy').onclick=function(){copy(DIST+' 소통창구 내 자리 코드 '+code)};
-  $('#sImg').onclick=function(){saveImage('','',[['내 자리 코드',code]],'내 자리 코드','다시 들어올 때 입장 화면에서 넣으세요.')}}
-var WARN='<div class="hint" style="background:var(--warn);color:var(--sub)"><b>⚠ 브라우저 기록을 지우면</b> 입장 상태, 내 자리 코드, 이 휴대폰에 저장된 보낸 글 목록이 모두 사라져요. 카톡으로 열었는지 크롬·사파리로 열었는지에 따라서도 따로 저장돼요. <b>이미지로 저장</b>해 사진첩에 남겨 두세요.<br><br>이미지도 코드도 잃어버렸다면 괜찮아요. 고충은 새로 써 주세요. 첫 줄에 "지난번 ○○ 건 이어서"라고 적으면 대의원이 이어서 처리해요. 들어오지 못하면 대의원에게 자리를 비워 달라고 말해 주세요.</div>';
+  $('#sRec').onclick=function(){sendRecover(this)};$('#sImg').onclick=function(){saveImage('','',[['내 자리 코드',code]],'내 자리 코드','다시 들어올 때 입장 화면에서 넣으세요.')}}
+var WARN='<div class="hint" style="background:var(--warn);color:var(--sub)"><b>⚠ 브라우저 기록을 지우면</b> 입장 상태, 내 자리 코드, 이 휴대폰에 저장된 보낸 글 목록이 모두 사라져요. 카톡으로 열었는지 크롬·사파리로 열었는지에 따라서도 따로 저장돼요. <b>카톡으로 나에게 보내기</b>로 되찾기 링크를 남기거나 <b>이미지로 저장</b>해 두세요.<br><br>이미지도 코드도 잃어버렸다면 괜찮아요. 고충은 새로 써 주세요. 첫 줄에 "지난번 ○○ 건 이어서"라고 적으면 대의원이 이어서 처리해요. 들어오지 못하면 대의원에게 자리를 비워 달라고 말해 주세요.</div>';
 var FULLMSG='자리(선거구 인원수)가 다 찼어요. 전에 받은 내 자리 코드가 있으면 아래에 넣어 주세요. 없으면 대의원에게 자리를 비워 달라고 말해 주세요.';
 function showGate(wrong,full){if($('#gate'))return;var g=document.createElement('div');g.className='gate';g.id='gate';
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">8선거구 동료만<br>들어올 수 있어요</h1><p class="sub">카톡 단톡방에 공지된 <b>입장 코드</b>를 넣어 주세요. 한 번 넣으면 이 휴대폰에서는 다시 묻지 않아요.</p>'+
@@ -588,7 +651,7 @@ function showGate(wrong,full){if($('#gate'))return;var g=document.createElement(
   document.body.appendChild(g);
   $('#gSeatT').onclick=function(){$('#gSeatB').hidden=false;$('#gSeat').focus()};
   var tryIt=function(){var v=$('#gIn').value.trim();if(!v)return;var sv=normSeat($('#gSeat').value);if(sv){if(!/^[A-HJ-NP-Z2-9]{8}$/.test(sv)){$('#gMsg').textContent='자리 코드는 8자리예요';return}ls.set('seat8',sv);ls.set('seatNew8',0)}var b=$('#gGo');b.disabled=true;b.textContent='확인 중';GATE=v;
-    load().then(function(){try{localStorage.setItem('gate8',JSON.stringify(v))}catch(e){}g.remove();if(ls.get('seatNew8',0))showSeat(true);else toast('들어왔어요')},
+    (REC?restore().then(null,function(e){if(e&&e.message==='NEED_CODE')throw e}):Promise.resolve()).then(load).then(function(){try{localStorage.setItem('gate8',JSON.stringify(v))}catch(e){}g.remove();if(ls.get('seatNew8',0))showSeat(true);else toast('들어왔어요')},
       function(err){b.disabled=false;b.textContent='들어가기';$('#gMsg').textContent=err.message==='NEED_CODE'?'코드가 맞지 않아요':err.message==='FULL'?FULLMSG:err.message;$('#gMsg').style.color='var(--red)'})};
   $('#gGo').onclick=tryIt;$('#gIn').addEventListener('keydown',function(e){if(e.key==='Enter')tryIt()});setTimeout(function(){$('#gIn').focus()},100)}
 start();
