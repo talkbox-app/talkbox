@@ -13,13 +13,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.SOTONG_API='https://script.google.com/macros/s/AKfycbxaPQc1lqHQ42U-3XVZZ7tMRhoLx7trjS0m-kbusyUB1tpcRDafkHqy7knj-FIakUmU/exec';if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js')});</script>
+<script>window.SOTONG_API='https://script.google.com/macros/s/AKfycbxaPQc1lqHQ42U-3XVZZ7tMRhoLx7trjS0m-kbusyUB1tpcRDafkHqy7knj-FIakUmU/exec';if('serviceWorker' in navigator)addEventListener('load',function(){var had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(function(r){try{r.update().then(null,function(){})}catch(e){}},function(){});navigator.serviceWorker.addEventListener('controllerchange',function(){if(!had||window.__swr)return;window.__swr=1;var b=document.createElement('button');b.className='swbar';b.textContent='새 버전이 나왔어요. 눌러서 새로고침';b.onclick=function(){location.reload()};document.body.appendChild(b)})});</script>
 <script>/* 다른 선거구도 같은 화면을 쓰도록, 링크의 ?s=서버ID 또는 #s=서버ID 로 서버를 고릅니다. 없으면 8선거구 서버. */
 (function(){var DEF=window.SOTONG_DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
 if(m){id=m[1];try{localStorage.setItem('srv8',id)}catch(e){}}else if(/^[A-Za-z0-9_-]{20,}$/.test(sv)&&((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true))id=sv;/* 기억한 서버는 홈 화면 앱으로 열 때만 씁니다. 주소만 있는 링크는 늘 8선거구 */
 if(id&&DEF&&DEF.indexOf('/s/'+id+'/')<0){window.SOTONG_API='https://script.google.com/macros/s/'+id+'/exec';
-/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8|recTip8)$/,sfx='@'+id.slice(-12);
+/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8|recTip8|rkk8|rkp8)$/,sfx='@'+id.slice(-12);
 P.getItem=function(k){return g.call(this,this===localStorage&&K.test(k)?k+sfx:k)};P.setItem=function(k,v){return st.call(this,this===localStorage&&K.test(k)?k+sfx:k,v)};P.removeItem=function(k){return rm.call(this,this===localStorage&&K.test(k)?k+sfx:k)}}})();</script>
 
 <!-- 외부 글꼴(CDN)은 쓰지 않아요: 접속 기록이 제3자에게 남지 않게 휴대폰 기본 글꼴만 씁니다 -->
@@ -176,6 +176,7 @@ nav.tab button[aria-current=page]{color:var(--ink)}
 .reBox{margin-top:10px}
 .reBox .in{min-height:72px}
 .gate{position:fixed;inset:0;z-index:80;background:var(--bg);overflow-y:auto}
+.swbar{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:96;min-height:48px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600}
 .mdl{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:mdlIn .15s ease-out}
 .mdl .box{width:100%;max-width:420px;background:var(--bg);color:var(--ink);border-radius:24px;padding:28px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .mdl h2{font-size:21px;font-weight:700;line-height:1.35;margin:0 0 10px}.mdl p{font-size:16px;line-height:1.6;color:var(--sub);margin:0 0 22px}
@@ -274,12 +275,14 @@ function devId(){var id=normSeat(ls.get('seat8',''));if(!/^[A-HJ-NP-Z2-9]{8}$/.t
 function seatFmt(){var id=devId();return id.slice(0,4)+'-'+id.slice(4)}
 function api(fn){var had=GATE,args=[GATE+'|'+devId()].concat([].slice.call(arguments,1));return new Promise(function(res,rej){
   if(LIVE){var r=google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(new Error(e&&e.message?e.message:String(e)))});r[fn].apply(r,args)}
+  else if(API&&navigator.onLine===false)rej(new Error(NET_DOWN));
   else if(API){var ac=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort()},30000);fetch(API,{method:'POST',body:JSON.stringify({fn:fn,args:args}),redirect:'follow',signal:ac?ac.signal:undefined}).then(function(x){return x.json()}).then(function(j){clearTimeout(tm);j&&j.ok?res(j.data):rej(new Error(j&&j.error||'오류가 났어요'))},function(e){clearTimeout(tm);rej(new Error(e&&e.name==='AbortError'?NET_SLOW:NET_DOWN))})}
   else setTimeout(function(){try{if(String(args[0]).split('|')[0].toUpperCase().replace(/\s+/g,'')!=='8888')throw new Error('NEED_CODE');res(MOCK[fn].apply(null,args.slice(1)))}catch(e){rej(e)}},250)}).then(null,function(e){e=nice(e);if(e&&e.message==='NEED_CODE'&&had&&!$('#gate'))toast('NEED_CODE');throw e})}
 var NET_DOWN='연결이 안 돼요. 와이파이나 데이터를 확인하고 다시 해 주세요',NET_SLOW='응답이 늦어요. 잠시 후 다시 해 주세요';
 /* 서버 오류 문구를 동료가 알아듣는 말로 바꿉니다 */
 function nice(e){var m=String(e&&e.message||e||''),map={'BLOCKED':'이용이 제한된 자리예요. 대의원에게 문의하세요.','잘못된 요청입니다':'요청이 올바르지 않아요. 앱을 새로고침한 뒤 다시 해 주세요','알 수 없는 요청입니다':'앱이 예전 버전이에요. 새로고침해 주세요','지금은 요청이 많습니다. 잠시 후 다시 시도해 주세요':'지금 요청이 몰렸어요. 1~2분 뒤 다시 해 주세요','잠시 후 다시 시도해 주세요':'잠시 후 다시 해 주세요'};if(map[m])return new Error(map[m]);if(/Lock|lock|잠금|timed out|시간이 초과/.test(m))return new Error('사람이 몰려 처리하지 못했어요. 잠시 후 다시 해 주세요');if(/^Exception:|TypeError|ReferenceError|Service invoked|Authorization|권한/.test(m))return new Error('서버에서 문제가 생겼어요. 잠시 후 다시 해 주세요. 계속되면 대의원에게 알려 주세요');return e instanceof Error?e:new Error(m)}
 var MOCK=(function(){
+  var mbk=function(v){if(v){localStorage.setItem('mockbk8',JSON.stringify(v));return}try{return JSON.parse(localStorage.getItem('mockbk8'))||{}}catch(e){return{}}};
   /* 미리보기 전용: 차단 화면 확인용 (localStorage mockblk8=1) */var mockBlk=function(){if(localStorage.getItem('mockblk8')==='1')throw new Error('BLOCKED')};
   var t=new Date(),ymd=function(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)},add=function(n){var d=new Date(t);d.setDate(d.getDate()+n);return ymd(d)};
   var D={today:ymd(t),url:'',grievances:7,gDone:3,
@@ -305,8 +308,10 @@ var MOCK=(function(){
    likeIssue:function(id,undo){mockBlk();var i=D.issues.filter(function(x){return x.id===id})[0];i.likes=Math.max(0,i.likes+(undo?-1:1));return i.likes},
    addComment:function(id,b,p){mockBlk();if(String(b).trim().length<2)throw new Error('댓글을 적어 주세요');var cs=D.issues.filter(function(x){return x.id===id})[0].comments,par=cs.filter(function(x){return x.id===p})[0];if(par&&par.parent)p=par.parent;var n='C'+(100+Math.floor(Math.random()*1e6));cs.push({id:n,date:D.today,body:b,parent:p||''});return n},
    reportComment:function(){mockBlk();return true},ping:function(){return true},
-   saveBackup:function(id,blob){var m={};try{m=JSON.parse(localStorage.getItem('mockbk8'))||{}}catch(e){}m[id]=blob;localStorage.setItem('mockbk8',JSON.stringify(m));return true},
-   loadBackup:function(id){var m={};try{m=JSON.parse(localStorage.getItem('mockbk8'))||{}}catch(e){}if(!m[id])throw new Error('복구 링크가 맞지 않아요');return m[id]}}})();
+   saveBackup:function(id,blob,proof){mockBlk();var m=mbk(),r=m[id];if(r&&r.ph&&r.ph!==proof)throw new Error('PIN_MISMATCH');m[id]={b:blob,ph:(r&&r.ph)||proof||'',used:r?r.used:0,n:0,u:0};mbk(m);return true},
+   loadBackup:function(id,proof){var m=mbk(),r=m[id];if(!r)throw new Error('복구 링크가 맞지 않아요');if(r.u>Date.now())throw new Error('PINLOCK:'+Math.ceil((r.u-Date.now())/6e4));
+    if(r.ph){if(!proof)throw new Error('NEED_PIN');if(proof!==r.ph){r.n=(r.n||0)+1;if(r.n%5===0)r.u=Date.now()+6e5;mbk(m);throw new Error(r.u>Date.now()?'PINLOCK:10':'PIN_WRONG:'+(5-r.n%5))}r.n=0;mbk(m);return r.b}
+    if(r.used)throw new Error('LEGACY_USED');r.used=1;mbk(m);return r.b}}})();
 
 
 /* ---------- 도구 ---------- */
@@ -318,7 +323,10 @@ function pad(n){return ('0'+n).slice(-2)}
 function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 var TODAY=ymd(new Date());
 function ago(s){var n=dnum(TODAY)-dnum(s);return isNaN(n)?'':n<=0?'오늘':n===1?'어제':n<7?n+'일 전':md(s)}
-var ls={get:function(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+var ls={get:function(k,d){try{var v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){storeWarn()}}};
+/* 사생활 보호 모드·저장 공간 꽉 참: 기록이 안 남는다는 걸 한 번 알려요 */
+function storeWarn(){if(storeWarn.d)return;storeWarn.d=1;setTimeout(function(){toast('이 브라우저는 기록을 저장할 수 없어요(사생활 보호 모드나 저장 공간 부족). 닫으면 입장 상태와 보낸 글 번호가 사라져요')},1200)}
+(function(){try{localStorage.setItem('__t8','1');localStorage.removeItem('__t8')}catch(e){storeWarn()}})();
 /* 지우기처럼 되돌릴 수 없는 일 앞에 띄우는 확인 창 (카톡 안 브라우저에서도 보기 좋게 앱 모양으로). 기본은 취소 */
 function ask(o){return new Promise(function(res){var w=document.createElement('div');w.className='mdl';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
   w.innerHTML='<div class="box"><h2>'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p>'+(o.only?'<button class="btn" data-a="1">'+esc(o.only)+'</button>':'<div class="row"><button class="btn gray" data-a="0">'+esc(o.no||'취소')+'</button><button class="btn '+(o.safe?'':'red')+'" data-a="1">'+esc(o.yes||'지우기')+'</button></div>')+'</div>';
@@ -453,7 +461,7 @@ $('#page').addEventListener('click',function(e){var t=e.target;
   var rp=t.closest('[data-reply]');if(rp){var bx=$('#re-'+rp.dataset.reply);bx.hidden=!bx.hidden;if(!bx.hidden)bx.querySelector('textarea').focus();return}
   var rs=t.closest('[data-resend]');if(rs){var ta=$('#re-'+rs.dataset.resend+' textarea'),rb=ta.value.trim();if(rb.length<2)return toast('답글을 적어 주세요');rs.disabled=true;var id3=openId;
     api('addComment',id3,rb,rs.dataset.resend).then(function(){toast('익명 답글을 남겼어요');return load()}).then(function(){if(openId===id3)refreshPage()},function(err){rs.disabled=false;toast(err.message)});return}
-  if(t.id==='cmGo'){var b=$('#cmIn').value.trim();if(b.length<2)return toast('댓글을 적어 주세요');t.disabled=true;var id2=openId;
+  if(t.id==='cmGo'){var b=$('#cmIn').value.trim();if(b.length<2)return toast('댓글을 적어 주세요');if(!piiOk(b,t))return;t.disabled=true;var id2=openId;
     api('addComment',id2,b).then(function(){toast('익명 댓글을 남겼어요');return load()}).then(function(){if(openId===id2)refreshPage()},function(err){t.disabled=false;toast(err.message)});return}
   var r=t.closest('[data-report]');if(r){if(r.dataset.sure!=='1'){r.dataset.sure='1';r.textContent='한 번 더 누르면 신고';return}
     api('reportComment',r.dataset.report).then(function(){r.textContent='신고됨';r.disabled=true;toast('신고했어요. 대의원이 확인해요')},function(err){toast(err.message)});return}
@@ -473,7 +481,7 @@ $('#propose').addEventListener('click',function(){openId=null;openPage('','<div 
   '<label class="field" for="pT">제목</label><input class="in" id="pT" maxlength="60" placeholder="'+esc(exP(0))+'">'+
   '<label class="field" for="pB">내용</label><textarea class="in" id="pB" maxlength="2000" placeholder="'+esc(exP(1))+'"></textarea></div>'+
   '<div class="cta"><div class="wrap"><button class="btn" id="pGo">제안하기</button></div></div>')});
-function submitProposal(b){var t=$('#pT').value.trim(),body=$('#pB').value.trim();if(!t||body.length<5)return toast('제목과 내용을 5자 이상 적어 주세요');if(SENDING)return;
+function submitProposal(b){var t=$('#pT').value.trim(),body=$('#pB').value.trim();if(!t||body.length<5)return toast('제목과 내용을 5자 이상 적어 주세요');if(SENDING)return;if(!piiOk(t+' '+body,b))return;
   var fp=fpOf(P.cat+'|'+t+'|'+body),last=ls.get('sentI8',null);if(last&&last.f===fp&&Date.now()-last.t<36e5&&b.dataset.dup!=='1'){b.dataset.dup='1';b.dataset.sure='1';b.textContent='같은 제안을 이미 보냈어요. 한 번 더 누르면 또 보내요';return}
   if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='모두에게 공개돼요. 한 번 더 누르면 제안';return}
   b.disabled=true;b.textContent='보내는 중';SENDING=true;
@@ -499,7 +507,7 @@ function drawTalk(){var h='',s=T.step,back='<button class="back" id="tBack"><svg
     (mine.length?'<div class="sect" style="padding:0;margin:28px 0 0"><h2 style="font-size:17px">이 휴대폰에서 보낸 글 '+mine.length+'</h2><button id="forget">모두 지우기</button></div><div class="list" id="mineList" style="margin:4px -24px 0">'+mine.map(function(m){return '<div class="li" style="padding-right:4px"><button class="tx" data-mine="'+esc(m.num)+'" style="text-align:left"><div class="t">'+esc(m.num)+(m.kind?' · '+esc(m.kind):'')+'</div><div class="s">'+(m.date?md(m.date)+' 보냄 · ':'')+'코드 '+esc(m.code)+'</div></button><span class="r" data-st="'+esc(m.num)+'" style="color:var(--mute)">확인 중</span><button data-del="'+esc(m.num)+'" aria-label="이 기기에서 지우기" style="min-width:40px;height:40px;color:var(--mute);font-size:13px">지우기</button></div>'}).join('')+'</div><button class="btn soft" id="recL" style="margin-top:14px;width:100%">'+REC_LABEL+'</button>'+recNote()+'<div class="band" style="margin:20px -24px"></div><p class="meta">다른 번호 직접 넣기</p>':'')+
     '<label class="field" for="cNum">접수번호</label><input class="in" id="cNum" placeholder="G12" autocomplete="off" autocapitalize="characters">'+
     '<label class="field" for="cCode">확인코드</label><input class="in" id="cCode" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters"><div id="cOut"></div>'+
-    '<div class="hint" style="margin-top:28px"><b>번호나 코드를 잃어버렸나요?</b><br>누가 보냈는지 남기지 않기 때문에 대의원도 다시 찾아 드릴 수 없어요. 새로 보내면서 내용 첫 줄에 "지난번 ○○ 건 이어서"라고 적어 주세요. 대의원이 이어서 처리해요.</div></div>'+cta('확인하기','cGo');
+    '<button id="wipeMe" style="display:block;margin:20px auto 0;color:var(--red);font-size:15px;min-height:44px">이 폰에서 기록 지우기</button><div class="hint" style="margin-top:20px"><b>번호나 코드를 잃어버렸나요?</b><br>누가 보냈는지 남기지 않기 때문에 대의원도 다시 찾아 드릴 수 없어요. 새로 보내면서 내용 첫 줄에 "지난번 ○○ 건 이어서"라고 적어 주세요. 대의원이 이어서 처리해요.</div></div>'+cta('확인하기','cGo');
   $('#talk').innerHTML=h;scrollTo(0,0);if(s>=5)mine.forEach(function(m){api('checkGrievance',m.num,m.code).then(function(g){var el=document.querySelector('[data-st="'+m.num+'"]');if(el){el.textContent=G_STAGES[g.stage];el.style.color=g.stage===3?'var(--ok)':'var(--cl)'}},function(){var el=document.querySelector('[data-st="'+m.num+'"]');if(el)el.textContent='확인 불가'})});var f=$('#tT')||$('#tB');if(f&&s!==9)setTimeout(function(){f.focus()},80)}
 $('#talk').addEventListener('click',function(e){var t=e.target,k=t.closest('[data-kind]');
   if(k){T.kind=k.dataset.kind;T.cat=T.kind==='대의원에게'?'-':'';T.step=T.kind==='고충'?1:2;drawTalk();return}
@@ -507,7 +515,7 @@ $('#talk').addEventListener('click',function(e){var t=e.target,k=t.closest('[dat
   if(t.closest('#tBack')){if($('#tT'))T.title=$('#tT').value;if($('#tB'))T.body=$('#tB').value;T.step=T.step>=5?0:(T.step===2&&T.kind!=='고충'?0:T.step-1);drawTalk();return}
   if(t.closest('#toCheck')){T.step=5;drawTalk();return}
   if(t.id==='tNext'){if(T.step===2){T.title=$('#tT').value.trim();if(!T.title)return toast('한 줄 요약을 적어 주세요')}T.step++;drawTalk();return}
-  if(t.id==='tSend'){T.body=$('#tB').value.trim();if(T.body.length<5)return toast('내용을 5자 이상 적어 주세요');if(SENDING)return;
+  if(t.id==='tSend'){T.body=$('#tB').value.trim();if(T.body.length<5)return toast('내용을 5자 이상 적어 주세요');if(SENDING)return;if(!piiOk(T.title+' '+T.body,t))return;
     var fp=fpOf(T.kind+'|'+T.cat+'|'+T.title+'|'+T.body),last=ls.get('sent8',null);if(last&&last.f===fp&&Date.now()-last.t<36e5&&t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='같은 글을 이미 보냈어요. 한 번 더 누르면 또 보내요';toast('두 번 가지 않게, 보낸 글 확인에서 먼저 확인해 주세요');return}
     t.disabled=true;t.textContent='보내는 중';SENDING=true;
     var T0=T.kind;api('submitGrievance',{kind:T.kind,cat:T.cat,title:T.title,body:T.body}).then(function(r){SENDING=false;ls.set('sent8',{f:fp,t:Date.now()});T={step:4,num:r.num,code:r.code,kind:T0};drawTalk();
@@ -516,6 +524,7 @@ $('#talk').addEventListener('click',function(e){var t=e.target,k=t.closest('[dat
      function(err){SENDING=false;t.disabled=false;t.dataset.sure='';t.textContent='다시 보내기';if(err.message===NET_DOWN||err.message===NET_SLOW){ls.set('sent8',{f:fp,t:Date.now()});toast('연결이 끊겨 보내졌는지 확인되지 않아요. 다시 보내면 두 번 갈 수 있어요')}else toast(err.message)});return}
   if(t.id==='copyR'){copy('접수번호 '+T.num+' / 확인코드 '+T.code);return}
   if(t.id==='recR'||t.id==='recL'){sendRecover(t);return}
+  if(t.id==='wipeMe'){wipePhone();return}
   if(t.id==='recX'){ls.set('recTip8',1);var tp=$('#recTip');if(tp)tp.remove();toast('보낸 글 확인 화면에서 언제든 저장할 수 있어요');return}
   if(t.id==='imgR'){saveImage(T.num,T.code);return}
   var dl=t.closest('[data-del]');if(dl){var dn=dl.dataset.del;ask({title:'이 접수를 지울까요?',body:'이 휴대폰 목록에서만 '+dn+' 번호와 확인코드를 지워요. 대의원에게 보낸 글은 그대로 남지만, 번호와 코드가 없으면 진행과 답변을 다시 볼 수 없어요.'}).then(function(ok){if(!ok)return;mine=mine.filter(function(x){return x.num!==dn});ls.set('mine8',mine);drawTalk();toast('이 휴대폰에서 지웠어요')});return}
@@ -608,41 +617,85 @@ var SENDING=false,REC=null,HASCRYPTO=!!(window.crypto&&crypto.subtle&&window.Tex
 var REC_LABEL='카톡 나와의 채팅에 저장해 두기',REC_NOTE='로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크만 저장해 두면 언제든 되찾을 수 있어요.',REC_LOCK='내용은 잠겨 있어서 대의원도 볼 수 없어요.';
 function recNote(){return '<p class="meta" style="margin-top:8px;line-height:1.55">'+REC_NOTE+'</p><p class="meta" style="margin-top:2px;font-size:13px">🔒 '+REC_LOCK+'</p>'}
 /* 접수 직후 한 번만 권하는 카드 (이미 저장했으면 자동으로 담겼다고만 알림) */
-function recTip(){if(ls.get('rk8',''))return '<p class="meta" style="margin-top:10px;text-align:center">✓ 카톡에 저장해 둔 링크에 이 접수도 자동으로 담겼어요.</p>';
+function recTip(){if(ls.get('rkk8',''))return '<p class="meta" style="margin-top:10px;text-align:center">✓ 카톡에 저장해 둔 링크에 이 접수도 자동으로 담겼어요.</p>';
   if(ls.get('recTip8',0))return '<button class="btn soft" id="recR" style="margin-top:8px;width:100%">'+REC_LABEL+'</button>'+recNote();
   return '<div class="hint" id="recTip" style="margin-top:14px"><b>답변 확인하려면 저장해 두세요</b><br>'+REC_NOTE+'<button class="btn" id="recR" style="margin-top:12px;min-height:52px">'+REC_LABEL+'</button><div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><span style="font-size:13px">🔒 '+REC_LOCK+'</span><button id="recX" style="color:var(--mute);font-size:14px;min-height:40px;padding:0 4px">다음에 할게요</button></div></div>'}
+/* 이름·전화번호 같은 것이 보이면 보내기 전에 한 번 알려요 (막지는 않아요) */
+function piiHit(t){t=String(t||'');var m=/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/.exec(t)||/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(t)||/(사번|사원\s?번호)\s*[:：]?\s*\d{3,}/.exec(t)||/\d{6}[-\s]?[1-4]\d{6}/.exec(t);if(m)return m[0];
+  var re=/([가-힣]{2,4})\s?(씨|님|대리|과장|차장|부장|반장|조장|주임|팀장|계장|기사|사원|선배|후배)(?![가-힣])/g,x;while((x=re.exec(t))){if(!/^(대의원|위원장|회사|조합원|여러분|동료|고객|팀원|관리자|기사님|선생)$/.test(x[1]))return x[0]}return ''}
+function piiOk(text,btn){if(btn.dataset.pii===text)return true;var h=piiHit(text);if(!h)return true;
+  ask({title:'이름·전화번호를 쓰면 익명이 깨질 수 있어요',body:'「'+h+'」처럼 누군지 짐작되는 내용이 있어요. 빼고 보내는 걸 권해요.',yes:'그대로 보내기',no:'고치기',safe:true}).then(function(ok){if(ok){btn.dataset.pii=text;btn.click()}});return false}
 function fpOf(t){var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return String(h>>>0)+':'+t.length}
 function b64u(u8){var s='';for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function ub64(s){s=String(s).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(h){return new Uint8Array(h)})}
 function hex(u){return [].map.call(u,function(b){return('0'+b.toString(16)).slice(-2)}).join('')}
+/* 되찾기 링크 + 비밀번호(숫자 4~6자리)
+   - 링크(R)만으로는 못 엽니다. 열쇠는 비밀번호와 R을 PBKDF2(31만 번)로 섞어 휴대폰에서만 만들고, 서버는 비밀번호를 모릅니다.
+   - 서버에는 '비밀번호 확인값'의 해시만 맡겨, 틀린 시도를 서버가 세고 잠급니다(5번 틀리면 10분, 계속 틀리면 더 길게). */
+var PBKDF2_N=310000,P2='P2-P2-';
 function rkeys(R){return Promise.all([sha('sotong8-id:'+R),sha('sotong8-key:'+R)]).then(function(a){return crypto.subtle.importKey('raw',a[1],{name:'AES-GCM'},false,['encrypt','decrypt']).then(function(k){return{id:hex(a[0]),key:k}})})}
-function bkSave(){var R=ls.get('rk8','');if(!R||!HASCRYPTO)return Promise.resolve(false);
-  var body=JSON.stringify({v:1,s:normSeat(ls.get('seat8','')),m:mine.slice(0,20),l:liked.slice(0,200),d:TODAY});
-  return rkeys(R).then(function(k){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},k.key,new TextEncoder().encode(body)).then(function(ct){var u=new Uint8Array(12+ct.byteLength);u.set(iv);u.set(new Uint8Array(ct),12);return api('saveBackup',k.id,b64u(u))})})}
-var bkT=0;function bkLater(){if(!ls.get('rk8','')||!HASCRYPTO)return;clearTimeout(bkT);bkT=setTimeout(function(){bkSave().then(null,function(){})},1500)}
+function pinKeys(R,pin){var te=new TextEncoder();return crypto.subtle.importKey('raw',te.encode(String(pin)),'PBKDF2',false,['deriveBits']).then(function(base){return crypto.subtle.deriveBits({name:'PBKDF2',salt:te.encode('sotong8-pin:'+R),iterations:PBKDF2_N,hash:'SHA-256'},base,512)}).then(function(bits){var u=new Uint8Array(bits),kr=u.slice(0,32);
+  return crypto.subtle.digest('SHA-256',u.slice(32)).then(function(pf){return crypto.subtle.importKey('raw',kr,{name:'AES-GCM'},false,['encrypt','decrypt']).then(function(key){return{key:key,raw:b64u(kr),proof:hex(new Uint8Array(pf))}})})})}
+function keyFromRaw(raw){return crypto.subtle.importKey('raw',ub64(raw),{name:'AES-GCM'},false,['encrypt','decrypt'])}
+function enc(key,body){var iv=crypto.getRandomValues(new Uint8Array(12));return crypto.subtle.encrypt({name:'AES-GCM',iv:iv},key,new TextEncoder().encode(body)).then(function(ct){var u=new Uint8Array(12+ct.byteLength);u.set(iv);u.set(new Uint8Array(ct),12);return b64u(u)})}
+function dec(key,b){var u=ub64(b);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12)).then(function(pt){return JSON.parse(new TextDecoder().decode(pt))})}
+/* 비밀번호가 정해진 휴대폰만 자동으로 다시 맡깁니다 */
+function bkSave(){var R=ls.get('rk8',''),raw=ls.get('rkk8',''),pf=ls.get('rkp8','');if(!R||!raw||!pf||!HASCRYPTO)return Promise.resolve(false);
+  var body=JSON.stringify({v:2,s:normSeat(ls.get('seat8','')),m:mine.slice(0,20),l:liked.slice(0,200),d:TODAY});
+  return Promise.all([rkeys(R),keyFromRaw(raw)]).then(function(a){return enc(a[1],body).then(function(b){return api('saveBackup',a[0].id,P2+b,pf)})})}
+var bkT=0;function bkLater(){if(!ls.get('rkk8','')||!HASCRYPTO)return;clearTimeout(bkT);bkT=setTimeout(function(){bkSave().then(null,function(){})},1500)}
 (function(){var set0=ls.set;ls.set=function(k,v){set0(k,v);if(/^(mine8|liked8|seat8)$/.test(k))bkLater()}})();
 function recLink(R){var sid=(/\/macros\/s\/([A-Za-z0-9_-]+)\/exec/.exec(API)||[])[1],q=sid&&API!==window.SOTONG_DEF?'?s='+sid:'';
   return location.origin+location.pathname+q+'#r='+R+(GATE?'&g='+encodeURIComponent(GATE):'')}
+/* 비밀번호 입력 창. verify(pin)가 {ok:true} 또는 {msg}를 돌려줄 때까지 열려 있어요 */
+function askPin(o){return new Promise(function(res){var w=document.createElement('div');w.className='mdl';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+  var inp=function(id,ph){return '<input class="in" id="'+id+'" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="'+ph+'" aria-label="'+ph+'" style="font-size:22px;letter-spacing:.3em;text-align:center;margin-top:8px">'};
+  w.innerHTML='<div class="box"><h2>'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p>'+inp('pin1','숫자 4~6자리')+(o.confirm?inp('pin2','한 번 더'):'')+'<p class="meta" id="pinMsg" role="alert" style="min-height:22px;margin:10px 0 12px;color:var(--red)"></p>'+
+   '<div class="row"><button class="btn gray" data-a="0">취소</button><button class="btn" data-a="1">'+esc(o.yes||'확인')+'</button></div>'+(o.forgot?'<button id="pinForgot" style="display:block;margin:14px auto 0;color:var(--sub);font-size:15px;min-height:44px;text-decoration:underline">비밀번호를 잊었어요</button>':'')+'</div>';
+  document.body.appendChild(w);var p1=w.querySelector('#pin1'),p2=w.querySelector('#pin2'),msg=w.querySelector('#pinMsg'),ok=w.querySelector('[data-a="1"]');setTimeout(function(){p1.focus()},50);
+  var done=function(v){w.remove();res(v)};
+  var go=function(){var a=p1.value.replace(/\D/g,'');if(!/^\d{4,6}$/.test(a)){msg.textContent='숫자 4~6자리로 적어 주세요';return}if(p2&&p2.value!==a){msg.textContent='두 번 적은 숫자가 달라요';return}
+    if(o.confirm&&/^(\d)\1+$|^(0123|1234|2345|3456|4567|5678|6789|9876|8765|4321)/.test(a)){msg.textContent='너무 쉬운 숫자예요. 다른 숫자로 정해 주세요';return}
+    ok.disabled=true;ok.textContent='확인 중';msg.textContent='';Promise.resolve(o.verify?o.verify(a):{ok:true}).then(function(r){if(r&&r.ok)return done(a);ok.disabled=false;ok.textContent=o.yes||'확인';msg.textContent=(r&&r.msg)||'다시 해 주세요';p1.value='';if(p2)p2.value='';p1.focus()})};
+  w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(b){if(b.dataset.a==='1')go();else done(null)}if(e.target.id==='pinForgot')done('FORGOT')});
+  w.addEventListener('keydown',function(e){if(e.key==='Enter')go();if(e.key==='Escape')done(null)})})}
+function setPin(R){return new Promise(function(res){var keys=null;askPin({title:'되찾기 비밀번호 정하기',body:'링크를 누가 보게 돼도 이 숫자가 없으면 못 열어요. 서버와 대의원은 이 숫자를 몰라요. 잊으면 되찾을 수 없으니 꼭 기억해 두세요.',confirm:true,yes:'정하기',
+  verify:function(pin){return pinKeys(R,pin).then(function(k){keys=k;return{ok:true}})}}).then(function(pin){if(!pin||!keys)return res(false);ls.set('rkk8',keys.raw);ls.set('rkp8',keys.proof);res(true)})})}
+function shareRec(R){var txt='['+DIST+' 소통창구] 내 기록 되찾기 링크\n로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크와 내가 정한 비밀번호(숫자)로 언제든 되찾을 수 있어요.\n'+REC_LOCK+' 비밀번호는 여기 적지 마세요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 저장해 두세요';
+  if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('나와의 채팅에 저장했으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)}
 function sendRecover(b){if(!HASCRYPTO)return toast('이 브라우저에서는 되찾기 링크를 만들 수 없어요. 이미지로 저장해 주세요');
   var R=ls.get('rk8','');if(!R){R=b64u(crypto.getRandomValues(new Uint8Array(18)));ls.set('rk8',R)}
-  var old=b.textContent;b.disabled=true;b.textContent='링크 만드는 중';
-  bkSave().then(function(){b.disabled=false;b.textContent=old;
-    var txt='['+DIST+' 소통창구] 내 기록 되찾기 링크\n로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크를 누르면 언제든 되찾을 수 있어요.\n'+REC_LOCK+' 남에게 보내지 마세요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 저장해 두세요';
-    if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('나와의 채팅에 저장했으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)},
-   function(e){b.disabled=false;b.textContent=old;toast(e.message)})}
+  var old=b.textContent,run=function(){b.disabled=true;b.textContent='링크 만드는 중';bkSave().then(function(){b.disabled=false;b.textContent=old;shareRec(R)},function(e){b.disabled=false;b.textContent=old;
+    if(e&&e.message==='PIN_MISMATCH'){ls.set('rkk8','');ls.set('rkp8','');toast('저장된 비밀번호와 달라요. 비밀번호를 다시 정해 주세요')}else toast(e.message)})};
+  if(ls.get('rkk8','')&&ls.get('rkp8',''))return run();
+  setPin(R).then(function(ok){if(ok)run()})}
 function takeRecover(){var m=/(?:^#|&)r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.hash||'')||/[?&]r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.search||'');if(!m)return;
   REC=m[1];if(m[2]&&!GATE){try{GATE=decodeURIComponent(m[2])}catch(e){}if(GATE)ls.set('gate8',GATE)}
   try{history.replaceState(null,'',location.pathname+cleanQ())}catch(e){location.hash=''}}
+function forgotPin(){REC=null;return ask({title:'비밀번호는 되찾을 수 없어요',body:'비밀번호는 휴대폰에서만 쓰고 어디에도 저장하지 않아서, 대의원도 되찾아 드릴 수 없어요. 새로 시작해 주세요. 입장 코드를 넣으면 새 자리로 들어오고, 예전 접수는 번호·확인코드 이미지가 있으면 [보낸 글 확인]에서 볼 수 있어요.',only:'새로 시작하기'})}
+function applyRec(t,R,keys,legacy){var had=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))&&!ls.get('seatNew8',0),hadSeat=normSeat(ls.get('seat8','')),n=0;REC=null;ls.set('rk8',R);
+  if(keys){ls.set('rkk8',keys.raw);ls.set('rkp8',keys.proof)}
+  var s=normSeat(t.s),swap=function(){ls.set('seat8',s);ls.set('seatNew8',0)};if(/^[A-HJ-NP-Z2-9]{8}$/.test(s)&&s!==hadSeat){if(!had)swap();else ask({title:'자리 코드를 바꿀까요?',body:'이 휴대폰의 지금 자리 코드를 지우고, 되찾은 자리 코드로 바꿔요.',yes:'바꾸기'}).then(function(ok){if(ok){swap();toast('되찾은 자리 코드로 바꿨어요')}})}
+  if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num]){mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')});n++}});ls.set('mine8',mine.slice(0,20))}
+  if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
+  setTimeout(function(){var sc=normSeat(ls.get('seat8',''));ask({title:'저장해 둔 기록을 되찾았어요',body:'이 휴대폰에 다시 넣었어요. 내 자리 코드 '+sc.slice(0,4)+'-'+sc.slice(4)+', 보낸 글 '+mine.length+'개'+(liked.length?', 공감 '+liked.length+'개':'')+'. 옛 휴대폰에도 같은 기록이 남아 있어요. 옛 폰을 남에게 주거나 팔기 전에 그 폰에서 말하기 → 보낸 글 확인 → 「이 폰에서 기록 지우기」를 눌러 주세요.',only:'확인'}).then(function(){
+    if(legacy)ask({title:'비밀번호를 정해 주세요',body:'이 링크는 비밀번호 없이 저장된 예전 링크라, 한 번만 열려요. 지금 비밀번호를 정하고 다시 저장해 두면 다음에도 되찾을 수 있어요.',yes:'비밀번호 정하기',no:'나중에',safe:true}).then(function(ok){if(ok)setPin(R).then(function(d){if(d)bkSave().then(function(){shareRec(R)},function(e){toast(e.message)})})})})},600)}
 function restore(){var R=REC;if(!R)return Promise.resolve();if(!HASCRYPTO){REC=null;toast('이 브라우저에서는 되찾을 수 없어요. Chrome이나 Safari로 열어 주세요');return Promise.resolve()}
-  var had=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')))&&!ls.get('seatNew8',0),hadSeat=normSeat(ls.get('seat8',''));
-  return rkeys(R).then(function(k){return api('loadBackup',k.id).then(function(blob){var u=ub64(blob);
-    return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k.key,u.slice(12)).then(function(pt){var t=JSON.parse(new TextDecoder().decode(pt)),n=0;REC=null;ls.set('rk8',R);
-      var s=normSeat(t.s),swap=function(){ls.set('seat8',s);ls.set('seatNew8',0)};if(/^[A-HJ-NP-Z2-9]{8}$/.test(s)&&s!==hadSeat){if(!had)swap();else ask({title:'자리 코드를 바꿀까요?',body:'이 휴대폰의 지금 자리 코드를 지우고, 되찾은 자리 코드로 바꿔요.',yes:'바꾸기'}).then(function(ok){if(ok){swap();toast('되찾은 자리 코드로 바꿨어요')}})}
-      if(Array.isArray(t.m)){var have={};mine.forEach(function(x){have[x.num]=1});t.m.forEach(function(x){if(x&&x.num&&x.code&&!have[x.num]){mine.push({num:String(x.num),code:String(x.code),date:String(x.date||''),kind:String(x.kind||'')});n++}});ls.set('mine8',mine.slice(0,20))}
-      if(Array.isArray(t.l)){liked=liked.concat(t.l.filter(function(x){return liked.indexOf(x)<0}).map(String));ls.set('liked8',liked)}
-      setTimeout(function(){var sc=normSeat(ls.get('seat8',''));ask({title:'저장해 둔 기록을 되찾았어요',body:'이 휴대폰에 다시 넣었어요. 내 자리 코드 '+sc.slice(0,4)+'-'+sc.slice(4)+', 보낸 글 '+mine.length+'개'+(liked.length?', 공감 '+liked.length+'개':'')+'. 보낸 글은 말하기 → 보낸 글 확인에서 볼 수 있어요.',only:'확인'})},600)},function(){REC=null;toast('되찾기 링크가 손상됐어요. 카톡의 링크를 그대로 눌러 주세요')})},
-   function(e){if(e&&e.message==='NEED_CODE')throw e;REC=null;toast(e&&e.message==='복구 링크가 맞지 않아요'?'되찾기 링크가 맞지 않거나 오래돼 지워졌어요':e.message)})})}
+  return rkeys(R).then(function(k){return api('loadBackup',k.id).then(function(blob){
+      if(String(blob).indexOf(P2)===0)return toast('되찾기 링크가 손상됐어요');
+      return dec(k.key,blob).then(function(t){applyRec(t,R,null,true)},function(){REC=null;toast('되찾기 링크가 손상됐어요. 카톡의 링크를 그대로 눌러 주세요')})},
+    function(e){var m=e&&e.message||'';if(m==='NEED_CODE')throw e;
+      if(m==='NEED_PIN'){var keys=null,blob=null;return askPin({title:'되찾기 비밀번호',body:'링크를 저장할 때 정한 숫자 4~6자리를 넣어 주세요.',forgot:true,yes:'되찾기',
+        verify:function(pin){return pinKeys(R,pin).then(function(kk){return api('loadBackup',k.id,kk.proof).then(function(b){keys=kk;blob=b;return{ok:true}},function(er){var x=er&&er.message||'';
+          if(/^PIN_WRONG:/.test(x))return{msg:'비밀번호가 맞지 않아요. '+x.split(':')[1]+'번 더 틀리면 잠시 잠겨요'};if(/^PINLOCK:/.test(x))return{msg:'여러 번 틀려서 잠겼어요. '+x.split(':')[1]+'분 뒤 다시 해 주세요'};return{msg:x}})})}}).then(function(pin){
+          if(pin==='FORGOT')return forgotPin();if(!pin||!keys){REC=null;return}
+          return dec(keys.key,String(blob).slice(P2.length)).then(function(t){applyRec(t,R,keys,false)},function(){REC=null;toast('되찾기 링크가 손상됐어요')})})}
+      REC=null;toast(m==='복구 링크가 맞지 않아요'?'되찾기 링크가 맞지 않거나 오래돼 지워졌어요':m==='LEGACY_USED'?'비밀번호 없이 저장된 예전 링크는 한 번만 열려요. 처음 되찾은 휴대폰에서 비밀번호를 정해 다시 저장해 주세요':m)})})}
+/* 이 휴대폰의 기록만 지우기 (서버의 글·카톡 링크는 그대로) */
+function wipePhone(){ask({title:'이 폰에서 기록을 지울까요?',body:'이 휴대폰에 있는 입장 상태, 내 자리 코드, 보낸 글 번호, 공감 기록, 되찾기 비밀값을 모두 지워요. 서버의 글과 카톡에 저장한 링크는 그대로예요. 폰을 남에게 주거나 팔기 전에 눌러 주세요.',yes:'모두 지우기'}).then(function(ok){if(!ok)return;
+  ['seat8','seatNew8','gate8','mine8','liked8','rk8','rkk8','rkp8','sent8','sentI8','ping8','recTip8','inst8'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
+  try{localStorage.removeItem('srv8')}catch(e){}location.replace(location.pathname)})}
 function chromeIntent(){var u=location.origin+location.pathname,q=cleanQ(),hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
   var extra=[];if(hs||mine.length)extra.push('m='+moveCode());if(REC)extra.push('r='+REC+(GATE?'&g='+encodeURIComponent(GATE):''));
   var full=u+(q?q+(extra.length?'&':''):(extra.length?'?':''))+extra.join('&');

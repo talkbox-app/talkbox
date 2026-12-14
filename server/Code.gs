@@ -555,7 +555,7 @@ function escHtml_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&l
 // - id: 복구 코드에서 만든 64자리 표식. 시트에는 이것조차 그대로 두지 않고 한 번 더 지문(해시)으로 바꿔 둡니다.
 // - blob: 잠긴 기록. 서버에는 열쇠가 없어서 풀 수 없습니다.
 // 기록을 되찾을 때(loadBackup)는 입장 코드만 확인하고 자리는 잡지 않습니다(자리가 다 찼어도 되찾을 수 있게).
-var BACKUP_HEAD = ['열쇠 지문', '암호화된 기록', '마지막 저장'];
+var BACKUP_HEAD = ['열쇠 지문', '암호화된 기록', '마지막 저장 (주)', '비밀번호 확인값 (해시)', '예전 링크 사용'];
 
 function backupId_(id) {
   id = str_(id);
@@ -567,16 +567,19 @@ function backupSheet_(create) {
   var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(TAB.BACKUP);
   if (!s && create) {
     s = ss.insertSheet(TAB.BACKUP);
-    s.getRange(1, 1, 1, 3).setValues([BACKUP_HEAD]).setFontWeight('bold');
+    s.getRange(1, 1, 1, 5).setValues([BACKUP_HEAD]).setFontWeight('bold');
     s.setFrozenRows(1);
     s.hideSheet();
   }
   return s;
 }
 
-function saveBackup(key, id, blob) {
+// proof: 휴대폰이 비밀번호로 만든 '확인값'(64자). 서버는 그 해시만 둡니다. 비밀번호 자체는 오지 않습니다.
+function proofHash_(p) { p = str_(p); if (!/^[0-9a-f]{64}$/.test(p)) return ''; return sha256_('pf:' + p); }
+function bkHeads_(s) { if (!str_(s.getRange(1, 4).getValue())) s.getRange(1, 4, 1, 2).setValues([[BACKUP_HEAD[3], BACKUP_HEAD[4]]]); }
+function saveBackup(key, id, blob, proof) {
   gate_(key);
-  var fp = backupId_(id);
+  var fp = backupId_(id), ph = proofHash_(proof);
   blob = typeof blob === 'string' ? blob : '';
   if (!blob || blob.length > LIMIT.backupBlobMax || !/^[A-Za-z0-9_-]+$/.test(blob)) throw new Error('잘못된 요청입니다');
   throttle_('bks_' + devKey_(key), LIMIT.backupSaveDevice);
@@ -584,37 +587,64 @@ function saveBackup(key, id, blob) {
   var d = weekDate_();
   return withLock_(function () {
     var s = backupSheet_(true), last = s.getLastRow(), found = false;
-    // 앞에 ' 를 붙여 글자로 저장합니다 (숫자나 날짜로 바뀌지 않게). 시트에는 ' 가 보이지 않습니다.
+    bkHeads_(s);
     if (last >= 2) {
-      var v = s.getRange(2, 1, last - 1, 1).getValues();
+      var v = s.getRange(2, 1, last - 1, 4).getValues();
       for (var i = 0; i < v.length; i++) if (str_(v[i][0]) === fp) {
-        s.getRange(i + 2, 2, 1, 2).setValues([["'" + blob, d]]);
+        var have = str_(v[i][3]);
+        // 비밀번호가 정해진 기록은 같은 비밀번호로만 덮어쓸 수 있어요 (링크만 가진 사람이 바꿔치기 못 하게)
+        if (have && have !== ph) throw new Error('PIN_MISMATCH');
+        s.getRange(i + 2, 2, 1, 3).setValues([["'" + blob, d, "'" + (have || ph)]]);
         found = true;
         break;
       }
     }
-    if (!found) s.appendRow(["'" + fp, "'" + blob, d]);
+    if (!found) s.appendRow(["'" + fp, "'" + blob, d, "'" + ph, '']);
     pruneBackups_(s);
     return true;
   });
 }
 
-function loadBackup(key, id) {
+// 틀린 비밀번호는 기록마다 셉니다: 5번 틀릴 때마다 잠금 10분 → 1시간 → 6시간 → 24시간.
+var PIN_LOCKS = [10, 60, 360, 1440];
+function loadBackup(key, id, proof) {
   gateOnly_(key);                                     // 입장 코드만 확인 (자리는 잡지 않음)
-  var fp = backupId_(id);
+  var fp = backupId_(id), ph = proofHash_(proof);
   throttle_('rate_bl', LIMIT.backupLoadAll);
   var c = CacheService.getScriptCache(), fk = 'bkf_' + devKey_(key);
   var fails = Number(c.get(fk) || 0), all = Number(c.get('bkf_all') || 0);
   if (fails >= LIMIT.backupMissDevice || all >= LIMIT.backupMissAll)
     throw new Error('여러 번 맞지 않아서 잠시 잠겼어요. 몇 시간 뒤 다시 시도해 주세요');
-  var s = backupSheet_(false), last = s ? s.getLastRow() : 0;
-  if (last >= 2) {
-    var v = s.getRange(2, 1, last - 1, 2).getValues();
-    for (var i = 0; i < v.length; i++) if (str_(v[i][0]) === fp && str_(v[i][1])) return str_(v[i][1]);
-  }
-  c.put(fk, String(fails + 1), SIX_HOURS);
-  c.put('bkf_all', String(all + 1), 600);
-  throw new Error('복구 링크가 맞지 않아요');
+  return withLock_(function () {
+    var s = backupSheet_(false), last = s ? s.getLastRow() : 0;
+    if (last >= 2) {
+      var v = s.getRange(2, 1, last - 1, 5).getValues();
+      for (var i = 0; i < v.length; i++) if (str_(v[i][0]) === fp && str_(v[i][1])) {
+        var have = str_(v[i][3]), props = PropertiesService.getScriptProperties(), lk = 'bkl_' + fp.slice(0, 24);
+        var st = JSON.parse(props.getProperty(lk) || '{"n":0,"l":0,"u":0}'), now = Date.now();
+        if (st.u > now) throw new Error('PINLOCK:' + Math.ceil((st.u - now) / 60000));
+        if (have) {
+          if (!ph) throw new Error('NEED_PIN');
+          if (ph !== have) {
+            st.n++;
+            if (st.n % 5 === 0) { st.u = now + PIN_LOCKS[Math.min(st.l, PIN_LOCKS.length - 1)] * 60000; st.l++; }
+            props.setProperty(lk, JSON.stringify(st));
+            if (st.u > now) throw new Error('PINLOCK:' + Math.ceil((st.u - now) / 60000));
+            throw new Error('PIN_WRONG:' + (5 - st.n % 5));
+          }
+          if (st.n || st.l) props.deleteProperty(lk);
+          return str_(v[i][1]);
+        }
+        // 비밀번호 없이 저장된 예전 기록: 한 번만 열어 주고, 그 뒤에는 비밀번호를 정해 다시 저장해야 해요.
+        if (str_(v[i][4])) throw new Error('LEGACY_USED');
+        s.getRange(i + 2, 5).setValue('사용함');
+        return str_(v[i][1]);
+      }
+    }
+    c.put(fk, String(fails + 1), SIX_HOURS);
+    c.put('bkf_all', String(all + 1), 600);
+    throw new Error('복구 링크가 맞지 않아요');
+  });
 }
 
 // 오래 저장이 없던 맡긴 기록을 하루에 한 번만 정리합니다 (잠금 안에서 부름).
@@ -625,11 +655,11 @@ function pruneBackups_(s) {
   var last = s.getLastRow();
   if (last < 2) return;
   var limit = todayDate_().getTime() - LIMIT.backupKeepDays * 864e5;
-  var rows = s.getRange(2, 1, last - 1, 3).getValues();
+  var rows = s.getRange(2, 1, last - 1, 5).getValues();
   var keep = rows.filter(function (r) { return str_(r[0]) && !(r[2] instanceof Date && r[2].getTime() < limit); });
   if (keep.length === rows.length) return;
-  s.getRange(2, 1, last - 1, 3).clearContent();
-  if (keep.length) s.getRange(2, 1, keep.length, 3).setValues(keep.map(function (r) { return ["'" + str_(r[0]), "'" + str_(r[1]), r[2]]; }));
+  s.getRange(2, 1, last - 1, 5).clearContent();
+  if (keep.length) s.getRange(2, 1, keep.length, 5).setValues(keep.map(function (r) { return ["'" + str_(r[0]), "'" + str_(r[1]), r[2], "'" + str_(r[3]), str_(r[4])]; }));
 }
 
 // =====================================================================
