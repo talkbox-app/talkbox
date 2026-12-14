@@ -331,7 +331,7 @@ function storeWarn(){if(storeWarn.d)return;storeWarn.d=1;setTimeout(function(){t
 (function(){try{localStorage.setItem('__t8','1');localStorage.removeItem('__t8')}catch(e){storeWarn()}})();
 /* 지우기처럼 되돌릴 수 없는 일 앞에 띄우는 확인 창 (카톡 안 브라우저에서도 보기 좋게 앱 모양으로). 기본은 취소 */
 function ask(o){return new Promise(function(res){var w=document.createElement('div');w.className='mdl';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
-  w.innerHTML='<div class="box"><h2>'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p>'+(o.only?'<button class="btn" data-a="1">'+esc(o.only)+'</button>':'<div class="row"><button class="btn gray" data-a="0">'+esc(o.no||'취소')+'</button><button class="btn '+(o.safe?'':'red')+'" data-a="1">'+esc(o.yes||'지우기')+'</button></div>')+'</div>';
+  w.innerHTML='<div class="box"><h2>'+esc(o.title)+'</h2><p>'+esc(o.body)+'</p>'+(o.only?'<button class="btn" data-a="1">'+(o.only==='확인'?'<span aria-hidden="true" style="margin-right:6px">✓</span>확인':esc(o.only))+'</button>':'<div class="row"><button class="btn gray" data-a="0">'+esc(o.no||'취소')+'</button><button class="btn '+(o.safe?'':'red')+'" data-a="1">'+esc(o.yes||'지우기')+'</button></div>')+'</div>';
   var done=function(v){document.removeEventListener('keydown',key);w.remove();res(v)},key=function(e){if(e.key==='Escape')done(false)};
   w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(b)return done(b.dataset.a==='1');if(e.target===w)done(false)});document.addEventListener('keydown',key);
   document.body.appendChild(w);setTimeout(function(){var c=w.querySelector('[data-a="0"]')||w.querySelector('[data-a]');if(c)c.focus()},30)})}
@@ -351,7 +351,7 @@ var INFO={anon:['이름은 어디에도 남지 않아요','이름, 사번, 연�
   comment:['익명 댓글','댓글과 답글은 이름 없이 남아요. 같은 안건 안에서 익명 1, 익명 2처럼 순서로만 구분해요. 실명이나 특정인을 짐작하게 하는 비난은 대의원이 숨기고, 신고가 3번 쌓이면 자동으로 숨겨져요.']};
 function info(k){return '<button class="info" data-info="'+k+'" aria-label="설명 보기">i</button>'}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-info]');if(!b)return;e.stopPropagation();e.preventDefault();var x=INFO[b.dataset.info];
-  var o=document.createElement('div');o.className='pop';o.innerHTML='<div role="dialog" aria-modal="true"><b>'+esc(x[0])+'</b><p>'+esc(x[1])+'</p><button class="btn">알겠어요</button></div>';
+  var o=document.createElement('div');o.className='pop';o.innerHTML='<div role="dialog" aria-modal="true"><b>'+esc(x[0])+'</b><p>'+esc(x[1])+'</p><button class="btn"><span aria-hidden="true" style="margin-right:6px">✓</span>확인</button></div>';
   o.addEventListener('click',function(ev){if(ev.target===o||ev.target.closest('.btn'))o.remove()});document.body.appendChild(o)},true);
 // ⓘ 버튼이 혼자 다음 줄로 떨어지지 않게 바로 앞 낱말과 묶음
 function glueInfo(){[].forEach.call(document.querySelectorAll('.info:not([data-g])'),function(b){b.setAttribute('data-g','1');var t=b.previousSibling;if(!t||t.nodeType!==3)return;var m=/(\S+)\s*$/.exec(t.nodeValue);if(!m)return;
