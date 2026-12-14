@@ -62,6 +62,7 @@ var CELL = {
   CAP: 'B2',       // 선거구 인원수 (비워 두면 자리 제한 없음)
   NEXT_URL: 'B6',  // 예전 링크로 들어온 사람을 보낼 새 앱 주소
   GEMINI_KEY: 'B8', // 공지 사진 읽기용 Gemini API 키 (스크립트 속성 GEMINI_API_KEY 가 있으면 그쪽을 먼저 씀)
+  TEST: 'B11',     // 대표 테스트 코드 (이 코드로 들어오면 자리를 안 쓰고, 쓴 글은 남에게 안 보임)
   DIST: 'B10'      // 선거구 이름 (비워 두면 '8선거구'). 다른 선거구가 복사해 쓸 때 [처음 설정] 메뉴로 적음
 };
 
@@ -155,7 +156,7 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var fns = { getData: getData, submitGrievance: submitGrievance, checkGrievance: checkGrievance, submitIssue: submitIssue,
       likeIssue: likeIssue, addComment: addComment, reportComment: reportComment, ping: ping,
-      saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta };
+      saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta, clearTest: clearTest };
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
     out = { ok: true, data: fns[req.fn].apply(null, args) };
@@ -243,6 +244,7 @@ function normGate_(v) { return str_(v).toUpperCase().replace(/\s+/g, ''); }
 function gateOnly_(key) {
   var code = str_(key).split('|')[0];
   var want = gateCode_(), c = CacheService.getScriptCache();
+  if (isTest_(key)) return want;                     // 대표 테스트 코드 (B1과 따로)
   if (want) {                                          // 비워 두면 코드 없이 열림
     if (Number(c.get('gate_fail') || 0) >= LIMIT.gateFailAll) throw new Error('잠시 후 다시 시도해 주세요');
     if (normGate_(code) !== want) {
@@ -256,6 +258,7 @@ function gateOnly_(key) {
 function gate_(key) {
   var token = seatKey_(str_(key).split('|')[1]);
   var want = gateOnly_(key);
+  if (isTest_(key)) return;                          // 테스트 모드는 자리를 쓰지 않음
   seat_(token, want);
 }
 // 자리 코드(휴대폰마다 무작위 8자리)는 그대로 저장하지 않고 지문(해시)만 남깁니다.
@@ -323,6 +326,7 @@ function 자리모두비우기() {
 // 고충·안건·댓글에는 이 번호를 보내지 않으므로 글과 연결되지 않습니다. 결과는 「홈」 탭에 숫자로 보입니다.
 function ping(key) {
   gate_(key);
+  if (isTest_(key)) return false;
   var token = seatKey_(str_(key).split('|')[1]);
   if (!token) return false;
   throttle_('rate_p', LIMIT.ping);
@@ -346,9 +350,9 @@ function joined_() {
 // =====================================================================
 //  공개 데이터 (앱 첫 화면에 보이는 것)
 // =====================================================================
-function getData(key) { gate_(key); return data_(); }
-function data_() {
-  var griev = rows_(TAB.GRIEV, 11);
+function getData(key) { gate_(key); return data_(isTest_(key)); }
+function data_(test) {
+  var griev = rowsT_(TAB.GRIEV, 11, test);
 
   // 처리기록 → 안건별 타임라인 (단계는 마지막 기록 기준)
   var hist = {};
@@ -367,13 +371,13 @@ function data_() {
 
   // 댓글 (숨김이거나 신고가 쌓인 것은 빼고)
   var cms = {};
-  rows_(TAB.COMMENT, 7).forEach(function (r) {
+  rowsT_(TAB.COMMENT, 7, test).forEach(function (r) {
     var id = str_(r[1]).toUpperCase();
     if (!str_(r[0]) || !id || !str_(r[3]) || str_(r[4]) === '숨김' || (Number(r[5]) || 0) >= HIDE_REPORTS) return;
     (cms[id] = cms[id] || []).push({ id: str_(r[0]).toUpperCase(), date: day_(r[2]), body: str_(r[3]), parent: str_(r[6]).toUpperCase() });
   });
 
-  var issues = rows_(TAB.ISSUE, 8).filter(function (r) {
+  var issues = rowsT_(TAB.ISSUE, 8, test).filter(function (r) {
     return str_(r[0]) && str_(r[3]) && str_(r[5]) === '공개';
   }).map(function (r) {
     var id = str_(r[0]).toUpperCase();
@@ -397,7 +401,7 @@ function data_() {
 
   var url = '';
   try { url = ScriptApp.getService().getUrl(); } catch (e) {}
-  return JSON.stringify({ today: today_(), url: url,
+  return JSON.stringify({ today: today_(), url: url, test: !!test,
     report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news });
 }
 
@@ -437,7 +441,9 @@ function submitGrievance(key, form) {
   var code = code_();
   var num = withLock_(function () {
     var s = sheet_(TAB.GRIEV), n = nextNum_(s, 'G');
-    s.appendRow(['G' + n, weekOf_(today_()) + ' 주', kind, cat, safe_(title), safe_(body), code, '접수', '', '', '']);
+    var t = isTest_(key);
+    s.appendRow(['G' + n, weekOf_(today_()) + ' 주', kind, cat, safe_((t ? '[테스트] ' : '') + title), safe_(body), code, '접수', '', '', '', t ? TEST_MARK : '']);
+    if (t) testHead_(s, TAB.GRIEV);
     return 'G' + n;
   });
   return { num: num, code: code };
@@ -474,14 +480,16 @@ function submitIssue(key, form) {
   throttle_('rate_i', LIMIT.issue);
   return withLock_(function () {
     var s = sheet_(TAB.ISSUE), n = nextNum_(s, 'A');
-    s.appendRow(['A' + n, today_(), cat, safe_(title), safe_(body), '검토 대기', 0, '동료 제안', ref_(key, 'A' + n)]);
+    var t = isTest_(key);   // 테스트 안건은 바로 '공개' (테스트 모드에서만 보임)
+    s.appendRow(['A' + n, today_(), cat, safe_((t ? '[테스트] ' : '') + title), safe_(body), t ? '공개' : '검토 대기', 0, '동료 제안', ref_(key, 'A' + n), t ? TEST_MARK : '']);
     refHead_(s, 9);
+    if (t) testHead_(s, TAB.ISSUE);
     return 'A' + n;
   });
 }
 
-function publicIssue_(id) {
-  return rows_(TAB.ISSUE, 6).some(function (r) { return str_(r[0]).toUpperCase() === id && str_(r[5]) === '공개'; });
+function publicIssue_(id, test) {
+  return rowsT_(TAB.ISSUE, 6, test).some(function (r) { return str_(r[0]).toUpperCase() === id && str_(r[5]) === '공개'; });
 }
 
 function likeIssue(key, id, undo) {
@@ -491,9 +499,12 @@ function likeIssue(key, id, undo) {
   return withLock_(function () {
     var s = sheet_(TAB.ISSUE), last = s.getLastRow();
     if (last < 2) return 0;
-    var v = s.getRange(2, 1, last - 1, 7).getValues();
+    var t = isTest_(key), v = s.getRange(2, 1, last - 1, 10).getValues();
     for (var i = 0; i < v.length; i++) if (str_(v[i][0]).toUpperCase() === id && str_(v[i][5]) === '공개') {
+      var tr = isTestRow_(v[i], TAB.ISSUE);
+      if (tr && !t) return 0;
       var n = Math.max(0, (Number(v[i][6]) || 0) + (undo ? -1 : 1));
+      if (t && !tr) return n;   // 테스트 모드에서 진짜 안건 공감은 숫자를 바꾸지 않음
       s.getRange(i + 2, 7).setValue(n);
       return n;
     }
@@ -505,17 +516,19 @@ function addComment(key, issueId, body, parentId) {
   gate_(key); notBlocked_(key);
   issueId = str_(issueId).toUpperCase(); body = str_(body).slice(0, 500); parentId = str_(parentId).toUpperCase();
   if (body.length < 2) throw new Error('댓글을 적어 주세요');
-  if (!publicIssue_(issueId)) throw new Error('공개된 안건이 아닙니다');
+  var t = isTest_(key);
+  if (!publicIssue_(issueId, t)) throw new Error('공개된 안건이 아닙니다');
   throttle_('rate_m', LIMIT.comment);
   return withLock_(function () {
     var s = sheet_(TAB.COMMENT), n = nextNum_(s, 'C');
     if (parentId) {   // 답글은 한 단계만: 답글에 단 답글은 원래 댓글 아래로
-      var p = rows_(TAB.COMMENT, 7).filter(function (r) { return str_(r[0]).toUpperCase() === parentId; })[0];
+      var p = rowsT_(TAB.COMMENT, 7, t).filter(function (r) { return str_(r[0]).toUpperCase() === parentId; })[0];
       if (!p || str_(p[1]).toUpperCase() !== issueId) throw new Error('답글을 달 댓글이 없습니다');
       if (str_(p[6])) parentId = str_(p[6]).toUpperCase();
     }
-    s.appendRow(['C' + n, issueId, today_(), safe_(body), '예', 0, parentId, ref_(key, 'C' + n)]);
+    s.appendRow(['C' + n, issueId, today_(), safe_((t ? '[테스트] ' : '') + body), '예', 0, parentId, ref_(key, 'C' + n), t ? TEST_MARK : '']);
     refHead_(s, 8);
+    if (t) testHead_(s, TAB.COMMENT);
     return 'C' + n;
   });
 }
@@ -527,8 +540,11 @@ function reportComment(key, id) {
   return withLock_(function () {
     var s = sheet_(TAB.COMMENT), last = s.getLastRow();
     if (last < 2) return false;
-    var v = s.getRange(2, 1, last - 1, 6).getValues();
+    var t = isTest_(key), v = s.getRange(2, 1, last - 1, 9).getValues();
     for (var i = 0; i < v.length; i++) if (str_(v[i][0]).toUpperCase() === id) {
+      var tr = isTestRow_(v[i], TAB.COMMENT);
+      if (tr && !t) return false;
+      if (t && !tr) return true;   // 테스트 모드에서 진짜 댓글 신고는 숫자를 바꾸지 않음
       s.getRange(i + 2, 6).setValue((Number(v[i][5]) || 0) + 1);
       return true;
     }
@@ -599,7 +615,7 @@ function saveBackup(key, id, blob, proof) {
         break;
       }
     }
-    if (!found) s.appendRow(["'" + fp, "'" + blob, d, "'" + ph, '']);
+    if (!found) { s.appendRow(["'" + fp, "'" + blob, d, "'" + ph, '', isTest_(key) ? TEST_MARK : '']); if (isTest_(key)) testHead_(s, TAB.BACKUP); }
     pruneBackups_(s);
     return true;
   });
@@ -655,11 +671,11 @@ function pruneBackups_(s) {
   var last = s.getLastRow();
   if (last < 2) return;
   var limit = todayDate_().getTime() - LIMIT.backupKeepDays * 864e5;
-  var rows = s.getRange(2, 1, last - 1, 5).getValues();
+  var rows = s.getRange(2, 1, last - 1, 6).getValues();
   var keep = rows.filter(function (r) { return str_(r[0]) && !(r[2] instanceof Date && r[2].getTime() < limit); });
   if (keep.length === rows.length) return;
-  s.getRange(2, 1, last - 1, 5).clearContent();
-  if (keep.length) s.getRange(2, 1, keep.length, 5).setValues(keep.map(function (r) { return ["'" + str_(r[0]), "'" + str_(r[1]), r[2], "'" + str_(r[3]), str_(r[4])]; }));
+  s.getRange(2, 1, last - 1, 6).clearContent();
+  if (keep.length) s.getRange(2, 1, keep.length, 6).setValues(keep.map(function (r) { return ["'" + str_(r[0]), "'" + str_(r[1]), r[2], "'" + str_(r[3]), str_(r[4]), str_(r[5])]; }));
 }
 
 // =====================================================================
@@ -678,11 +694,11 @@ function 알림켜기() {
 function dailyDigest(force) {
   var props = PropertiesService.getScriptProperties();
   var lastG = Number(props.getProperty('seenG') || 0);
-  var griev = rows_(TAB.GRIEV, 11);
+  var griev = rowsT_(TAB.GRIEV, 11, false);
   var newG = griev.length - lastG;
   var waitG = griev.filter(function (r) { return str_(r[0]) && str_(r[7]) !== '답변 완료'; }).length;
-  var pending = rows_(TAB.ISSUE, 6).filter(function (r) { return str_(r[0]) && str_(r[5]) === '검토 대기'; }).length;
-  var reported = rows_(TAB.COMMENT, 7).filter(function (r) { return str_(r[4]) !== '숨김' && (Number(r[5]) || 0) > 0; }).length;
+  var pending = rowsT_(TAB.ISSUE, 6, false).filter(function (r) { return str_(r[0]) && str_(r[5]) === '검토 대기'; }).length;
+  var reported = rowsT_(TAB.COMMENT, 7, false).filter(function (r) { return str_(r[4]) !== '숨김' && (Number(r[5]) || 0) > 0; }).length;
   props.setProperty('seenG', String(griev.length));
   var j = joined_();
   if (!force && newG <= 0 && pending === 0 && reported === 0) return;
@@ -714,6 +730,9 @@ function onOpen() {
     .addItem('차단 풀기', '차단풀기')
     .addItem('입장 코드 바꾸고 모두 다시 입장', '코드바꾸고모두재입장')
     .addSeparator()
+    .addItem('테스트 기록 모두 지우기', '테스트기록모두지우기')
+    .addItem('테스트 코드 새로 만들기', '테스트코드새로만들기')
+    .addSeparator()
     .addItem('월요일 아침 알림 켜기', '알림켜기')
     .addSeparator()
     .addItem('공지 사진 지금 읽기', 'importNoticeImages')
@@ -737,7 +756,7 @@ function kakaoTexts_() {
   var props = PropertiesService.getScriptProperties();
   var told = JSON.parse(props.getProperty('toldG') || '[]');
   var url = appUrl_(), today = today_(), out = [];
-  var griev = rows_(TAB.GRIEV, 11);
+  var griev = rowsT_(TAB.GRIEV, 11, false);
   var done = griev.filter(function (r) { return str_(r[7]) === '답변 완료' && told.indexOf(str_(r[0])) < 0; })
     .map(function (r) { return str_(r[0]); });
   if (done.length) out.push({ key: 'done', title: '답변 완료 번호', nums: done,
@@ -791,12 +810,12 @@ function 인수인계() {
   add(distName_() + ' 소통창구 인수인계', '작성일 ' + today_());
   add('');
   var j = joined_();
-  var gAll = rows_(TAB.GRIEV, 11).filter(function (x) { return str_(x[0]); });
+  var gAll = rowsT_(TAB.GRIEV, 11, false).filter(function (x) { return str_(x[0]); });
   add('한눈에', '받은 이야기 전체 ' + gAll.length + '건', '답변 완료 ' + gAll.filter(function (x) { return str_(x[7]) === '답변 완료'; }).length + '건', '공개 안건 ' + d.issues.length + '건');
   add('참여', '참여 ' + j.all + j.of, '최근 30일 ' + j.month + j.of, '');
   add('');
   add('답변 안 한 고충·바라는 점', '번호', '분류', '처리 단계');
-  rows_(TAB.GRIEV, 11).filter(function (x) { return str_(x[0]) && str_(x[7]) !== '답변 완료'; })
+  rowsT_(TAB.GRIEV, 11, false).filter(function (x) { return str_(x[0]) && str_(x[7]) !== '답변 완료'; })
     .forEach(function (x) { add('', str_(x[0]), str_(x[2]) + ' · ' + str_(x[3]), str_(x[7]) || '접수'); });
   add('');
   add('진행 중인 안건', '번호 · 제목', '지금 단계', '마지막 기록');
@@ -805,7 +824,7 @@ function 인수인계() {
     add('', i.id + ' · ' + i.title, i.stage, h ? h.date + ' ' + h.note : '');
   });
   add('');
-  add('승인 기다리는 안건 제안', String(rows_(TAB.ISSUE, 6).filter(function (x) { return str_(x[5]) === '검토 대기'; }).length) + '건');
+  add('승인 기다리는 안건 제안', String(rowsT_(TAB.ISSUE, 6, false).filter(function (x) { return str_(x[5]) === '검토 대기'; }).length) + '건');
   add('다가오는 대의원대회', d.meets.filter(function (m) { return m.date >= d.today; }).map(function (m) { return m.date + ' ' + m.title; }).join('\n') || '없음');
   add('확인 기다리는 공지·일정', String(rowsPad_(TAB.NEWS, 6).concat(rowsPad_(TAB.EVENT, 6)).filter(function (x) { return pending_(x[5]); }).length) + '건 (공지 사진에서 읽어 온 것)');
   add('다가오는 일정', d.events.filter(function (e) { return (e.end || e.date) >= d.today; }).map(function (e) { return e.date + ' ' + e.title; }).join('\n') || '없음');
@@ -1072,6 +1091,7 @@ function styleSettings_(s) {
     [CELL.GATE, '입장 코드', '앱에 들어올 때 넣는 코드예요. 바꾸면 모두 새 코드를 넣어야 해요. 비워 두면 누구나 들어올 수 있으니 꼭 채워 두세요.'],
     [CELL.CAP, '선거구 인원수', '앱을 쓸 수 있는 휴대폰 수예요. 사람이 늘거나 줄면 바꿔 주세요. 비워 두면 제한이 없어요.'],
     [CELL.NEXT_URL, '새 앱 주소 (예전 링크 안내)', '예전 링크로 들어온 사람을 이 주소로 안내해요. https:// 로 시작하는 앱 주소를 적어요. 비워 두면 예전 링크에서 예전 화면이 열려요.'],
+    [CELL.TEST, '대표 테스트 코드', '대표만 아는 테스트용 코드예요. 앱 입장 화면에 넣으면 실제 앱을 써 볼 수 있어요. 자리를 쓰지 않고, 쓴 글은 [테스트] 표시가 붙어 다른 사람에게 안 보여요. 다 써 본 뒤 메뉴 → 테스트 기록 모두 지우기.'],
     [CELL.DIST, '선거구 이름', '앱 제목·안내 문구·카톡 문구·알림 메일에 쓰는 이름이에요. 비워 두면 8선거구. 다른 선거구가 복사해 쓸 때 [처음 설정] 메뉴로 적어요.'],
     [CELL.GEMINI_KEY, 'Gemini API 키 (공지 사진 읽기)', '공지 사진을 읽을 때 쓰는 키예요. aistudio.google.com → Get API key 에서 무료로 만들어 여기에 붙여 넣어요. 시트를 공유받은 사람은 이 칸을 볼 수 있어요. 더 안전한 방법(스크립트 속성)은 사용법 탭에 있어요.']
   ];
@@ -1243,7 +1263,7 @@ function drawHelp_(s) {
   r(CELL.CAP + ' 선거구 인원수', '앱을 쓸 수 있는 휴대폰 수. 인원이 바뀌면 고쳐요. 자리가 다 차면 새 휴대폰은 못 들어와요 (메뉴의 자리 비우기로 정리).');
   r(CELL.NEXT_URL + ' 새 앱 주소', '예전 링크(구글 주소)로 들어온 사람을 안내할 새 앱 주소. https:// 로 시작. 비워 두면 예전 링크에서 예전 화면이 열려요.');
   r(CELL.GEMINI_KEY + ' Gemini API 키', '공지 사진 읽기에 쓰는 키. 아래 [공지 사진 읽기] 순서대로 만들어 붙여 넣어요. 이 칸은 시트를 공유받은 사람도 볼 수 있어요.');
-  r('다른 칸', CELL.GATE + ', ' + CELL.CAP + ', ' + CELL.NEXT_URL + ', ' + CELL.GEMINI_KEY + ', ' + CELL.DIST + ' 말고는 서버가 읽지 않아요. 메모로 써도 돼요.');
+  r('다른 칸', CELL.GATE + ', ' + CELL.CAP + ', ' + CELL.NEXT_URL + ', ' + CELL.GEMINI_KEY + ', ' + CELL.DIST + ', ' + CELL.TEST + ' 말고는 서버가 읽지 않아요. 메모로 써도 돼요.');
 
   h('메뉴 [소통창구 관리]');
   r('시트 보기 좋게 정리하기', '제목, 색깔, 드롭다운, 탭 순서를 다시 정리하고 홈·사용법 탭을 새로 그려요. 여러 번 눌러도 글은 지워지지 않아요.');
@@ -1254,6 +1274,9 @@ function drawHelp_(s) {
   r('오래 안 쓴 자리 정리', '30일 넘게 앱을 안 연 휴대폰의 자리를 비워요. 폰을 바꾼 사람의 옛 자리가 여기서 정리돼요. 자리가 꽉 차면 서버가 가장 오래 안 쓴 자리를 자동으로 넘겨주기도 해요.');
   r('자리 차단', '문제가 된 댓글(C번호)이나 안건 제안(A번호)을 적으면, 그 글을 쓴 휴대폰 자리가 글·댓글·공감·신고를 못 하게 막아요. 누구인지는 대의원도 알 수 없어요. 고충(G번호)은 블라인드를 지키려고 차단 표식을 남기지 않아요.');
   r('차단 풀기', '차단할 때 적었던 글 번호를 골라 풀어요.');
+  r(CELL.TEST + ' 대표 테스트 코드', '앱 입장 화면에 넣으면 테스트 모드(노란 띠)로 들어가요. 자리를 안 쓰고, 쓴 고충·안건·댓글·되찾기 기록에 [테스트] 표시가 붙어 다른 사람·알림 메일·카톡 문구·숫자에 안 나와요. 차단·코드 바꾸기도 테스트 자리로만 시험돼요. 입장 코드(B1)를 바꿔도 그대로예요.');
+  r('테스트 기록 모두 지우기', '[테스트] 표시가 붙은 줄만 지워요 (진짜 글은 그대로). 지우기 전에 몇 줄인지 물어봐요.');
+  r('테스트 코드 새로 만들기', '테스트 코드가 샜거나 입장 코드 바뀜 화면을 시험해 볼 때 눌러요. 새 코드를 알려 줘요.');
   r('입장 코드 바꾸고 모두 다시 입장', '최후의 방법. 새 입장 코드를 정하면 모든 자리가 비워지고, 모두 카톡에 새로 공지한 코드로 다시 들어와요. 차단은 그대로 남아요. 차단된 사람이 브라우저 기록을 지워 새 자리로 들어오는 것까지 막고 싶을 때 써요.');
   r('입장 자리 모두 비우기', '모든 자리를 비워요. 모두 다음에 앱을 열 때 다시 자리를 잡아요.');
   r('월요일 아침 알림 켜기', '매주 월요일 아침, 처리할 것의 건수만 메일로 받아요 (내용은 메일에 없어요). 처음 한 번 권한 허용이 필요해요.');
@@ -1741,13 +1764,13 @@ function refSecret_() {
 }
 function refPad_(rowId) { return hex_(Utilities.computeHmacSha256Signature('ref:' + str_(rowId).toUpperCase(), refSecret_())).slice(0, 24); }
 function xorHex_(a, b) { var o = ''; for (var i = 0; i < 24; i++) o += (parseInt(a.charAt(i), 16) ^ parseInt(b.charAt(i), 16)).toString(16); return o; }
-function ref_(key, rowId) { var t = seatKey_(str_(key).split('|')[1]); return t ? xorHex_(t, refPad_(rowId)) : ''; }
+function ref_(key, rowId) { var t = tok_(key); return t ? xorHex_(t, refPad_(rowId)) : ''; }
 function refHead_(s, col) { var h = s.getRange(1, col); if (!str_(h.getValue())) h.setValue('차단용 표식 (누군지 알 수 없음, 지우지 마세요)'); }
 function blockList_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('blocked') || '[]'); } catch (e) { return []; } }
 function saveBlocks_(list) { PropertiesService.getScriptProperties().setProperty('blocked', JSON.stringify(list)); CacheService.getScriptCache().remove('blk'); }
 function blockHash_(token) { return sha256_('blk:' + token).slice(0, 32); }
 function notBlocked_(key) {
-  var t = seatKey_(str_(key).split('|')[1]);
+  var t = tok_(key);
   if (!t) return;
   var c = CacheService.getScriptCache(), hs = c.get('blk');
   if (hs === null) { hs = blockList_().map(function (b) { return b.h; }).join(','); c.put('blk', hs, 600); }
@@ -1802,3 +1825,91 @@ function 코드바꾸고모두재입장() {
   ui.alert('입장 코드를 바꾸고 자리를 모두 비웠어요.\n카톡 단톡방에 새 코드를 공지해 주세요. 예:\n\n[' + distName_() + ' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 ' + code + ' 를 넣어 주세요.');
 }
 
+// =====================================================================
+//  대표 테스트 모드 (「설정」 B11 = 대표 테스트 코드)
+// =====================================================================
+// 입장 화면에 이 코드를 넣으면 실제 앱을 그대로 써 볼 수 있어요. 자리를 쓰지 않고(총원에 안 셈),
+// 쓴 글·댓글·기록에는 '테스트' 표시가 붙어 다른 사람에게 보이지 않아요. B1(입장 코드)을 바꿔도 그대로예요.
+var TEST_MARK = '테스트';
+var TEST_HEAD = '테스트 (대표 테스트 코드로 쓴 줄 · 남에게 안 보임)';
+var _testCode = null;
+function testCol_(tab) { return tab === TAB.GRIEV ? 12 : tab === TAB.ISSUE ? 10 : tab === TAB.COMMENT ? 9 : tab === TAB.BACKUP ? 6 : 0; }
+function testCode_() {
+  if (_testCode === null) { var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS); _testCode = s ? normGate_(s.getRange(CELL.TEST).getValue()) : ''; }
+  return _testCode;
+}
+function isTest_(key) { var t = testCode_(); return t.length >= 4 && normGate_(str_(key).split('|')[0]) === t; }
+// 테스트 모드의 자리 지문은 실제 자리와 다르게 만듭니다 (테스트로 차단해도 진짜 자리는 안 막힘)
+function tok_(key) { var t = seatKey_(str_(key).split('|')[1]); if (!t) return ''; return isTest_(key) ? sha256_('test8:' + t).slice(0, 24) : t; }
+function isTestRow_(r, tab) { return str_(r[testCol_(tab) - 1]) === TEST_MARK; }
+// test가 아니면 테스트 줄을 빼고 읽습니다
+function rowsT_(tab, cols, test) {
+  var n = testCol_(tab);
+  return rowsPad_(tab, Math.max(cols, n)).filter(function (r) { return test || str_(r[n - 1]) !== TEST_MARK; })
+    .map(function (r) { return r.slice(0, cols); });
+}
+function testHead_(s, tab) { var h = s.getRange(1, testCol_(tab)); if (!str_(h.getValue())) h.setValue(TEST_HEAD); }
+function newTestCode_() {
+  var hex = (Utilities.getUuid() + Utilities.getUuid()).replace(/[^0-9a-f]/g, ''), out = '';
+  for (var i = 0; out.length < 6 && i + 1 < hex.length; i += 2) { var b = parseInt(hex.substr(i, 2), 16); if (b < 224) out += CODE_ABC.charAt(b % 32); }
+  return out;
+}
+function countTest_() {
+  var out = {}, ss = SpreadsheetApp.getActive();
+  [TAB.GRIEV, TAB.ISSUE, TAB.COMMENT, TAB.BACKUP].forEach(function (tab) {
+    var s = ss.getSheetByName(tab), c = testCol_(tab), n = 0;
+    if (s && s.getLastRow() >= 2 && s.getMaxColumns() >= c) s.getRange(2, c, s.getLastRow() - 1, 1).getValues().forEach(function (r) { if (str_(r[0]) === TEST_MARK) n++; });
+    out[tab] = n;
+  });
+  return out;
+}
+// '테스트' 표시가 붙은 줄만 지웁니다 (진짜 글은 건드리지 않음). 테스트 안건의 처리기록·테스트 차단도 함께 지웁니다.
+function clearTestRows_() {
+  return withLock_(function () {
+    var ss = SpreadsheetApp.getActive(), out = { total: 0 }, ids = [];
+    [TAB.GRIEV, TAB.ISSUE, TAB.COMMENT, TAB.BACKUP].forEach(function (tab) {
+      var s = ss.getSheetByName(tab), c = testCol_(tab), n = 0;
+      out[tab] = 0;
+      if (!s) return;
+      var last = s.getLastRow();
+      if (last < 2 || s.getMaxColumns() < c) return;
+      var v = s.getRange(2, 1, last - 1, c).getValues();
+      if (s.getMaxRows() <= last) s.insertRowsAfter(s.getMaxRows(), 1);   // 마지막 줄도 지울 수 있게
+      for (var i = v.length - 1; i >= 0; i--) if (str_(v[i][c - 1]) === TEST_MARK) {
+        if (tab !== TAB.BACKUP) ids.push(str_(v[i][0]).toUpperCase());
+        s.deleteRow(i + 2); n++;
+      }
+      out[tab] = n; out.total += n;
+    });
+    var h = ss.getSheetByName(TAB.HIST); out.hist = 0;
+    if (h && h.getLastRow() >= 2) {
+      var hv = h.getRange(2, 1, h.getLastRow() - 1, 1).getValues();
+      if (h.getMaxRows() <= h.getLastRow()) h.insertRowsAfter(h.getMaxRows(), 1);
+      for (var j = hv.length - 1; j >= 0; j--) { var id = str_(hv[j][0]).toUpperCase(); if (/^A\d+$/.test(id) && ids.indexOf(id) >= 0) { h.deleteRow(j + 2); out.hist++; } }
+    }
+    var list = blockList_(), keep = list.filter(function (b) { return ids.indexOf(b.by) < 0; });
+    out.blocks = list.length - keep.length;
+    if (out.blocks) saveBlocks_(keep);
+    return out;
+  });
+}
+// 앱에서도 테스트 코드로만 부를 수 있음 (테스트 줄만 지움)
+function clearTest(key) { if (!isTest_(key)) throw new Error('NEED_CODE'); return clearTestRows_(); }
+function 테스트기록모두지우기() {
+  var ui = SpreadsheetApp.getUi(), c = countTest_();
+  var all = c[TAB.GRIEV] + c[TAB.ISSUE] + c[TAB.COMMENT] + c[TAB.BACKUP];
+  if (!all) return ui.alert('지울 테스트 기록이 없어요.');
+  if (ui.alert('테스트 기록을 모두 지울까요?', '대표 테스트 코드로 쓴 줄만 지워요 (진짜 글은 그대로).\n고충 ' + c[TAB.GRIEV] + ' · 안건 ' + c[TAB.ISSUE] + ' · 댓글 ' + c[TAB.COMMENT] + ' · 되찾기 기록 ' + c[TAB.BACKUP] + '줄\n테스트 안건의 처리기록과 테스트로 한 차단도 함께 지워요.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  var o = clearTestRows_();
+  ui.alert('테스트 기록 ' + o.total + '줄을 지웠어요. (처리기록 ' + o.hist + '줄, 차단 ' + o.blocks + '개 포함 정리)');
+}
+function 테스트코드새로만들기() {
+  var ui = SpreadsheetApp.getUi(), s = sheet_(TAB.SETTINGS), gate = gateCode_(), code = newTestCode_();
+  while (code === gate) code = newTestCode_();
+  if (ui.alert('대표 테스트 코드를 새로 만들까요?', '예전 테스트 코드로 들어와 있던 휴대폰은 새 코드를 넣어야 해요. 입장 코드(B1)와 진짜 자리는 그대로예요.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+  var a = s.getRange(CELL.TEST).getRow();
+  if (!str_(s.getRange(a, 1).getValue())) s.getRange(a, 1).setValue('대표 테스트 코드');
+  s.getRange(CELL.TEST).setValue(code);
+  _testCode = null;
+  ui.alert('새 대표 테스트 코드: ' + code + '\n\n앱 입장 화면에 이 코드를 넣으면 테스트 모드로 들어가요. 다른 사람에게 알려 주지 마세요.');
+}
