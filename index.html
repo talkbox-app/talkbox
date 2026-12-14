@@ -551,9 +551,13 @@ function drawCal(){$('#calTitle').textContent=calY+'년 '+(calM+1)+'월';var fir
   var sel=evOn(calSel);$('#calDay').innerHTML=sel.length?sel.map(evRow).join(''):'<p class="empty" style="padding:8px 12px">'+md(calSel)+'에는 일정이 없어요</p>';
   var up=upcoming();$('#upList').innerHTML=up.length?up.slice(0,6).map(evRow).join(''):empty('다가오는 일정이 없어요');
   var ns=D.news.slice().sort(function(a,b){return (b.pin?1:0)-(a.pin?1:0)||(a.date<b.date?1:-1)});$('#nList').innerHTML=ns.length?ns.map(function(n){return newsRow(n,true)}).join(''):empty('아직 소식이 없어요')}
-$('#cal').addEventListener('click',function(e){var b=e.target.closest('[data-day]');if(b){calSel=b.dataset.day;drawCal()}});
-$('#calPrev').addEventListener('click',function(){calM--;if(calM<0){calM=11;calY--}drawCal()});
-$('#calNext').addEventListener('click',function(){calM++;if(calM>11){calM=0;calY++}drawCal()});
+/* 달을 바꾸면 고른 날짜도 그 달 안으로 옮깁니다: 이번 달이면 오늘, 아니면 그 달 첫 일정 날, 일정이 없으면 1일 */
+function pickSel(){var pre=calY+'-'+pad(calM+1)+'-';if(String(calSel).indexOf(pre)===0)return;if(String(TODAY).indexOf(pre)===0){calSel=TODAY;return}
+  var last=new Date(calY,calM+1,0).getDate();for(var d=1;d<=last;d++){if(D&&evOn(pre+pad(d)).length){calSel=pre+pad(d);return}}calSel=pre+'01'}
+function moveMonth(n){calM+=n;while(calM<0){calM+=12;calY--}while(calM>11){calM-=12;calY++}calSel='';pickSel();drawCal()}
+$('#cal').addEventListener('click',function(e){var b=e.target.closest('[data-day]');if(b){var ds=b.dataset.day,y=+ds.slice(0,4),m=+ds.slice(5,7)-1;calSel=ds;if(y!==calY||m!==calM){calY=y;calM=m}drawCal()}});
+$('#calPrev').addEventListener('click',function(){moveMonth(-1)});
+$('#calNext').addEventListener('click',function(){moveMonth(1)});
 
 /* ---------- 시작 ---------- */
 function drawAll(){drawHome();drawIssues();drawCal()}
