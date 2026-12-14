@@ -280,15 +280,15 @@ function seat_(token, want) {
     var last = s.getLastRow(), rows = last >= 2 ? s.getRange(2, 1, last - 1, 3).getValues() : [];
     var have = rows.map(function (r) { return str_(r[0]); }).filter(String);
     if (have.indexOf(token) < 0) {
-      var d = todayDate_();
+      var d = weekDate_();   // 날짜는 그 주 월요일로만 (언제 들어왔는지 짐작 못 하게)
       if (have.length >= cap) {
         // 자리가 다 찼으면 30일 넘게 안 연 자리 중 가장 오래된 것을 넘겨줌
-        var old = -1, oldT = d.getTime() - LIMIT.seatIdleDays * 864e5;
+        var old = -1, oldT = d.getTime() - idleDays_() * 864e5;
         rows.forEach(function (r, i) { if (str_(r[0]) && r[2] instanceof Date && r[2].getTime() < oldT) { oldT = r[2].getTime(); old = i; } });
         if (old < 0) throw new Error('FULL');
         have[have.indexOf(str_(rows[old][0]))] = token;
         s.getRange(old + 2, 1, 1, 3).setValues([[token, d, d]]);
-      } else { s.appendRow([token, d, d]); have.push(token); }
+      } else { s.appendRow([token, d, d]); have.push(token); hideOrder_(s); }
     }
     c.put('seats', JSON.stringify(have), 600);
   });
@@ -305,10 +305,10 @@ function clearSeats_(keep) {
   });
 }
 function 오래된자리비우기() {
-  var t = todayDate_().getTime() - LIMIT.seatIdleDays * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
+  var t = todayDate_().getTime() - idleDays_() * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
   clearSeats_(function (r) { return r[2] instanceof Date && r[2].getTime() >= t; });
   var after = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
-  SpreadsheetApp.getUi().alert((before - after) + '자리를 비웠습니다. (' + LIMIT.seatIdleDays + '일 넘게 앱을 열지 않은 휴대폰)');
+  SpreadsheetApp.getUi().alert((before - after) + '자리를 비웠어요. (' + idleDays_() + '일 넘게 앱을 열지 않은 휴대폰. 누구 자리인지는 남지 않아요)\n비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 같은 자리로 다시 들어와요.');
 }
 function 자리모두비우기() {
   var ui = SpreadsheetApp.getUi();
@@ -326,7 +326,7 @@ function ping(key) {
   var token = seatKey_(str_(key).split('|')[1]);
   if (!token) return false;
   throttle_('rate_p', LIMIT.ping);
-  var d = todayDate_();
+  var d = weekDate_();
   return withLock_(function () {
     var s = sheet_(TAB.SEATS), last = s.getLastRow();
     if (last >= 2) {
@@ -428,7 +428,7 @@ function report_(griev, hist, meets) {
 //  블라인드 라인 (고충)
 // =====================================================================
 function submitGrievance(key, form) {
-  gate_(key);
+  gate_(key); notBlocked_(key);
   var kind = KINDS.indexOf(str_(form && form.kind)) >= 0 ? str_(form.kind) : '고충';
   var cat = kind === '대의원에게' ? '-' : (CATS.indexOf(str_(form.cat)) >= 0 ? str_(form.cat) : '기타');
   var title = str_(form && form.title).slice(0, 60), body = str_(form && form.body).slice(0, 2000);
@@ -467,14 +467,15 @@ function checkGrievance(key, num, code) {
 //  공개 라인 (안건 · 공감 · 댓글)
 // =====================================================================
 function submitIssue(key, form) {
-  gate_(key);
+  gate_(key); notBlocked_(key);
   var cat = CATS.indexOf(str_(form && form.cat)) >= 0 ? str_(form.cat) : '기타';
   var title = str_(form && form.title).slice(0, 60), body = str_(form && form.body).slice(0, 2000);
   if (!title || body.length < 5) throw new Error('제목과 내용을 적어 주세요');
   throttle_('rate_i', LIMIT.issue);
   return withLock_(function () {
     var s = sheet_(TAB.ISSUE), n = nextNum_(s, 'A');
-    s.appendRow(['A' + n, today_(), cat, safe_(title), safe_(body), '검토 대기', 0, '동료 제안']);
+    s.appendRow(['A' + n, today_(), cat, safe_(title), safe_(body), '검토 대기', 0, '동료 제안', ref_(key, 'A' + n)]);
+    refHead_(s, 9);
     return 'A' + n;
   });
 }
@@ -484,7 +485,7 @@ function publicIssue_(id) {
 }
 
 function likeIssue(key, id, undo) {
-  gate_(key);
+  gate_(key); notBlocked_(key);
   id = str_(id).toUpperCase();
   throttle_('rate_l', LIMIT.like);
   return withLock_(function () {
@@ -501,7 +502,7 @@ function likeIssue(key, id, undo) {
 }
 
 function addComment(key, issueId, body, parentId) {
-  gate_(key);
+  gate_(key); notBlocked_(key);
   issueId = str_(issueId).toUpperCase(); body = str_(body).slice(0, 500); parentId = str_(parentId).toUpperCase();
   if (body.length < 2) throw new Error('댓글을 적어 주세요');
   if (!publicIssue_(issueId)) throw new Error('공개된 안건이 아닙니다');
@@ -513,13 +514,14 @@ function addComment(key, issueId, body, parentId) {
       if (!p || str_(p[1]).toUpperCase() !== issueId) throw new Error('답글을 달 댓글이 없습니다');
       if (str_(p[6])) parentId = str_(p[6]).toUpperCase();
     }
-    s.appendRow(['C' + n, issueId, today_(), safe_(body), '예', 0, parentId]);
+    s.appendRow(['C' + n, issueId, today_(), safe_(body), '예', 0, parentId, ref_(key, 'C' + n)]);
+    refHead_(s, 8);
     return 'C' + n;
   });
 }
 
 function reportComment(key, id) {
-  gate_(key);
+  gate_(key); notBlocked_(key);
   id = str_(id).toUpperCase();
   throttle_('rate_r', LIMIT.report);
   return withLock_(function () {
@@ -579,7 +581,7 @@ function saveBackup(key, id, blob) {
   if (!blob || blob.length > LIMIT.backupBlobMax || !/^[A-Za-z0-9_-]+$/.test(blob)) throw new Error('잘못된 요청입니다');
   throttle_('bks_' + devKey_(key), LIMIT.backupSaveDevice);
   throttle_('rate_bs', LIMIT.backupSaveAll);
-  var d = todayDate_();
+  var d = weekDate_();
   return withLock_(function () {
     var s = backupSheet_(true), last = s.getLastRow(), found = false;
     // 앞에 ' 를 붙여 글자로 저장합니다 (숫자나 날짜로 바뀌지 않게). 시트에는 ' 가 보이지 않습니다.
@@ -676,8 +678,11 @@ function onOpen() {
     .addItem('카톡 공지 문구 만들기', '카톡문구')
     .addItem('인수인계 정리 탭 만들기', '인수인계')
     .addSeparator()
-    .addItem(LIMIT.seatIdleDays + '일 넘게 안 연 자리 비우기', '오래된자리비우기')
+    .addItem('오래 안 쓴 자리 정리', '오래된자리비우기')
     .addItem('입장 자리 모두 비우기', '자리모두비우기')
+    .addItem('자리 차단 (글 번호로)', '자리차단')
+    .addItem('차단 풀기', '차단풀기')
+    .addItem('입장 코드 바꾸고 모두 다시 입장', '코드바꾸고모두재입장')
     .addSeparator()
     .addItem('월요일 아침 알림 켜기', '알림켜기')
     .addSeparator()
@@ -1215,7 +1220,11 @@ function drawHelp_(s) {
   r('사용법 보기 / 홈 보기', '이 탭과 관리판으로 바로 가요.');
   r('카톡 공지 문구 만들기', '답변이 올라간 번호, 대의원대회 투표 안내·결과, 매달 숫자를 카톡에 붙일 문구로 만들어 줘요.');
   r('인수인계 정리 탭 만들기', '임기가 끝날 때 남은 일을 탭 하나로 정리해요 (고충 내용은 옮기지 않아요).');
-  r(LIMIT.seatIdleDays + '일 넘게 안 연 자리 비우기', '자리가 다 찼을 때 오래 안 쓴 휴대폰의 자리를 비워요.');
+  r('입장 자리 모두 비우기', '모든 자리를 비워요. 모두 다음에 앱을 열 때 다시 자리를 잡아요. 입장 코드(설정 B1)를 바꿔도 자리가 모두 비워져요. 동료 휴대폰의 자리 코드와 보낸 글 목록은 그대로라, 새 코드만 넣으면 같은 자리로 다시 들어와요.');
+  r('오래 안 쓴 자리 정리', '30일 넘게 앱을 안 연 휴대폰의 자리를 비워요. 폰을 바꾼 사람의 옛 자리가 여기서 정리돼요. 자리가 꽉 차면 서버가 가장 오래 안 쓴 자리를 자동으로 넘겨주기도 해요.');
+  r('자리 차단', '문제가 된 댓글(C번호)이나 안건 제안(A번호)을 적으면, 그 글을 쓴 휴대폰 자리가 글·댓글·공감·신고를 못 하게 막아요. 누구인지는 대의원도 알 수 없어요. 고충(G번호)은 블라인드를 지키려고 차단 표식을 남기지 않아요.');
+  r('차단 풀기', '차단할 때 적었던 글 번호를 골라 풀어요.');
+  r('입장 코드 바꾸고 모두 다시 입장', '최후의 방법. 새 입장 코드를 정하면 모든 자리가 비워지고, 모두 카톡에 새로 공지한 코드로 다시 들어와요. 차단은 그대로 남아요. 차단된 사람이 브라우저 기록을 지워 새 자리로 들어오는 것까지 막고 싶을 때 써요.');
   r('입장 자리 모두 비우기', '모든 자리를 비워요. 모두 다음에 앱을 열 때 다시 자리를 잡아요.');
   r('월요일 아침 알림 켜기', '매주 월요일 아침, 처리할 것의 건수만 메일로 받아요 (내용은 메일에 없어요). 처음 한 번 권한 허용이 필요해요.');
   r('공지 사진 지금 읽기', '「공지 넣기」 폴더의 새 사진·PDF를 지금 바로 읽어요 (한 번에 ' + NOTICE.perRun + '개까지).');
@@ -1244,7 +1253,7 @@ function drawHelp_(s) {
 
   h('문제가 생겼을 때');
   r('앱에 "입장 코드가 맞지 않아요"', '설정 B1을 확인하고, 카톡방에 공지한 코드와 같은지 봐요.');
-  r('앱에 "자리가 다 찼어요"', '설정 B2 인원수를 확인하고, 메뉴 [' + LIMIT.seatIdleDays + '일 넘게 안 연 자리 비우기]를 눌러요.');
+  r('앱에 "자리가 다 찼어요"', '설정 B2 인원수를 확인하고, 메뉴 [오래 안 쓴 자리 정리]를 눌러요.');
   r('공지 사진이 안 읽혀요', '메뉴 [공지 읽기 기록 보기]에서 이유를 봐요. 키가 없거나 틀렸다면 키를 다시 붙여 넣고, 사용량을 다 썼다면 다음 날 저절로 다시 읽어요.');
   r('앱에 아무것도 안 보여요', '탭 이름이 바뀌었는지, 열이 끼워졌는지 확인해요. 실행 취소(Ctrl+Z)나 파일 → 버전 기록으로 되돌릴 수 있어요.');
   r('Apps Script를 고친 뒤 앱이 안 돼요', 'Apps Script → [배포] → [배포 관리] → 연필 → 버전에서 예전 버전을 골라 [배포]하면 예전대로 돌아가요.');
@@ -1683,3 +1692,83 @@ function shareLink_() {
   if (/^https:\/\//.test(front) && m) return front.split(/[?#]/)[0].replace(/\/?$/, '/') + '?s=' + m[1];
   return exec;
 }
+
+// =====================================================================
+//  자리 정리 · 차단 (누구인지 모르는 채로)
+// =====================================================================
+// - 날짜는 그 주 월요일로만 남겨, 언제 들어왔는지·언제 썼는지로 사람을 짐작하기 어렵게 합니다.
+// - 「참여기록」은 들어온 순서가 드러나지 않게 자리 지문 순서로 섞어 둡니다.
+// - 댓글·안건 제안에는 '차단용 표식'을 남깁니다. 표식은 글마다 달라서 같은 사람이 쓴 글끼리 묶어 볼 수 없고,
+//   서버만 아는 비밀값으로만 풀립니다. 차단 목록에는 자리 지문을 한 번 더 바꾼 값만 남습니다.
+// - 고충(블라인드)에는 표식을 남기지 않습니다.
+function weekDate_() { return new Date(weekOf_(today_()) + 'T00:00:00+09:00'); }
+function hideOrder_(s) { var last = s.getLastRow(); if (last > 2) s.getRange(2, 1, last - 1, 3).sort(1); }
+function idleDays_() { return LIMIT.seatIdleDays; }   // 자리 정리 기준 (30일, 위 LIMIT에서 바꿈)
+function refSecret_() {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty('refKey');
+  if (!k) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('refKey', k); }
+  return k;
+}
+function refPad_(rowId) { return hex_(Utilities.computeHmacSha256Signature('ref:' + str_(rowId).toUpperCase(), refSecret_())).slice(0, 24); }
+function xorHex_(a, b) { var o = ''; for (var i = 0; i < 24; i++) o += (parseInt(a.charAt(i), 16) ^ parseInt(b.charAt(i), 16)).toString(16); return o; }
+function ref_(key, rowId) { var t = seatKey_(str_(key).split('|')[1]); return t ? xorHex_(t, refPad_(rowId)) : ''; }
+function refHead_(s, col) { var h = s.getRange(1, col); if (!str_(h.getValue())) h.setValue('차단용 표식 (누군지 알 수 없음, 지우지 마세요)'); }
+function blockList_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('blocked') || '[]'); } catch (e) { return []; } }
+function saveBlocks_(list) { PropertiesService.getScriptProperties().setProperty('blocked', JSON.stringify(list)); CacheService.getScriptCache().remove('blk'); }
+function blockHash_(token) { return sha256_('blk:' + token).slice(0, 32); }
+function notBlocked_(key) {
+  var t = seatKey_(str_(key).split('|')[1]);
+  if (!t) return;
+  var c = CacheService.getScriptCache(), hs = c.get('blk');
+  if (hs === null) { hs = blockList_().map(function (b) { return b.h; }).join(','); c.put('blk', hs, 600); }
+  if (hs && hs.split(',').indexOf(blockHash_(t)) >= 0) throw new Error('BLOCKED');
+}
+// 글 번호(C12, A3)로 그 글을 쓴 휴대폰 자리를 찾아 차단합니다. 대의원에게는 자리도 사람도 보이지 않습니다.
+function blockByRow_(num) {
+  num = str_(num).toUpperCase().replace(/\s+/g, '');
+  var tab = /^C\d+$/.test(num) ? TAB.COMMENT : /^A\d+$/.test(num) ? TAB.ISSUE : '';
+  if (!tab) return { ok: false, msg: '댓글(C번호)이나 안건 제안(A번호)만 차단할 수 있어요. 고충(G번호)은 블라인드라 차단 표식을 남기지 않아요.' };
+  var col = tab === TAB.COMMENT ? 8 : 9, rows = rowsPad_(tab, col);
+  var r = rows.filter(function (x) { return str_(x[0]).toUpperCase() === num; })[0];
+  if (!r) return { ok: false, msg: num + ' 글을 찾지 못했어요.' };
+  var ref = str_(r[col - 1]).toLowerCase();
+  if (!/^[0-9a-f]{24}$/.test(ref)) return { ok: false, msg: num + ' 글에는 차단 표식이 없어요. (차단 기능 전에 쓴 글이거나 대의원이 직접 쓴 글)' };
+  var h = blockHash_(xorHex_(ref, refPad_(num))), list = blockList_();
+  if (list.some(function (b) { return b.h === h; })) return { ok: true, msg: '이미 차단된 자리예요.' };
+  list.push({ h: h, by: num, d: today_() });
+  saveBlocks_(list);
+  return { ok: true, msg: num + ' 글을 쓴 자리를 차단했어요. 그 휴대폰은 이제 글·댓글·공감·신고를 할 수 없고, 앱에 「이용이 제한된 자리예요. 대의원에게 문의하세요.」가 떠요. 누구인지는 대의원도 알 수 없어요.' };
+}
+function unblock_(num) {
+  num = str_(num).toUpperCase().replace(/\s+/g, '');
+  var list = blockList_(), keep = num === '전체' || num === 'ALL' ? [] : list.filter(function (b) { return b.by !== num; });
+  if (keep.length === list.length) return { ok: false, msg: num + '로 차단한 자리가 없어요.' };
+  saveBlocks_(keep);
+  return { ok: true, msg: (list.length - keep.length) + '자리의 차단을 풀었어요.' };
+}
+function 자리차단() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('자리 차단', '문제가 된 댓글 번호(예: C12)나 안건 제안 번호(예: A3)를 적어 주세요.\n그 글을 쓴 휴대폰 자리를 막아요. 누구인지는 대의원도 알 수 없어요.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var out = withLock_(function () { return blockByRow_(r.getResponseText()); });
+  ui.alert(out.msg + (out.ok ? '\n\n글 자체를 숨기려면 댓글 E열을 숨김, 안건 F열을 비공개로 바꿔 주세요.' : ''));
+}
+function 차단풀기() {
+  var ui = SpreadsheetApp.getUi(), list = blockList_();
+  if (!list.length) return ui.alert('차단된 자리가 없어요.');
+  var r = ui.prompt('차단 풀기', '지금 차단된 자리 (차단할 때 적은 글 번호 · 날짜)\n' + list.map(function (b) { return '- ' + b.by + ' · ' + b.d; }).join('\n') + '\n\n풀 글 번호를 적어 주세요. 모두 풀려면 「전체」.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  ui.alert(withLock_(function () { return unblock_(r.getResponseText()); }).msg);
+}
+function 코드바꾸고모두재입장() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('입장 코드 바꾸고 모두 다시 입장', '새 입장 코드를 적어 주세요 (영문·숫자 4자 이상).\n확인을 누르면 모든 자리가 비워지고, 모두 새 코드로 다시 들어와야 해요. 차단은 그대로 남아요.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var code = normGate_(r.getResponseText());
+  if (code.length < 4) return ui.alert('입장 코드는 4자 이상이어야 해요. 아무것도 바꾸지 않았어요.');
+  if (code === gateCode_()) return ui.alert('지금과 같은 코드예요. 다른 코드를 적어 주세요.');
+  sheet_(TAB.SETTINGS).getRange(CELL.GATE).setValue(code);
+  clearSeats_(function () { return false; });
+  ui.alert('입장 코드를 바꾸고 자리를 모두 비웠어요.\n카톡 단톡방에 새 코드를 공지해 주세요. 예:\n\n[' + distName_() + ' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 ' + code + ' 를 넣어 주세요.');
+}
+
