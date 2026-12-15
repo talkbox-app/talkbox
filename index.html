@@ -4,6 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>8선거구 소통창구</title>
+<meta name="description" content="누가 썼는지 아무도 모르는 우리 선거구 소통창구">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="블라인드 소통창구">
+<meta property="og:title" content="블라인드 소통창구">
+<meta property="og:description" content="누가 썼는지 아무도 모르는 우리 선거구 소통창구">
+<meta property="og:url" content="https://talkbox-app.github.io/talkbox/">
+<meta property="og:image" content="https://talkbox-app.github.io/talkbox/og-image.png">
+<meta property="og:image:secure_url" content="https://talkbox-app.github.io/talkbox/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="블라인드 소통창구 · 누가 썼는지, 아무도 모르는 우리 선거구 소통창구">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="블라인드 소통창구">
+<meta name="twitter:description" content="누가 썼는지 아무도 모르는 우리 선거구 소통창구">
+<meta name="twitter:image" content="https://talkbox-app.github.io/talkbox/og-image.png">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -236,6 +253,13 @@ button.ak,.sect .ak,.cm .ak,.ak{color:var(--am)!important}.ak .shd,.hidtag .shd{
 .toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:rgba(25,31,40,.92);color:#fff;padding:13px 20px;border-radius:14px;font-size:15px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:88vw;text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.inappbar{position:fixed;left:0;right:0;top:0;z-index:120;background:#0f2a55;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;font-size:15px;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.inappbar b{color:#f2a93b}
+.inappbar .ib{display:flex;gap:8px;margin-top:10px}
+.inappbar button{flex:1;min-height:40px;border-radius:10px;border:0;font:inherit;font-weight:700;font-size:15px}
+.inappbar .go{background:#f2a93b;color:#0f2a55}
+.inappbar .x{background:rgba(255,255,255,.14);color:#fff}
+.gate{top:var(--inapp-h,0px)}
 </style>
 </head>
 <body>
@@ -1117,6 +1141,23 @@ function admNewCode(c){ls.set('adm8',null);var w=document.createElement('div');w
   w.innerHTML='<div class="box"><div class="aah">'+I.shield+'<span>새 대의원 코드</span></div><h2 style="letter-spacing:.06em">'+esc(String(c).replace(/(.{5})(?=.)/g,'$1 '))+'</h2><p class="ab">지금 한 번만 보여요. 복사해서 안전한 곳에 두고, 다른 대의원에게 따로 알려 주세요. 새 코드로 다시 들어와야 해요.</p><div class="row"><button class="btn gray" data-a="c">복사</button><button class="btn aok" data-a="x">다시 들어가기</button></div></div>';
   document.body.appendChild(w);w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;if(b.dataset.a==='c')return copy(String(c));w.remove();admExitUi();admLogin('새 대의원 코드로 다시 들어와 주세요')})}
 
+/* 카톡 등 앱 안에서 열리면 저장 공간이 따로라서 내 자리 코드가 달라질 수 있어요: 안드로이드 카톡은 기본 브라우저로 다시 열고, 그 밖에는 안내 띠를 보여 줘요 */
+(function(){var ua=navigator.userAgent||'',KAKAO=/KAKAOTALK/i.test(ua),OTHER=/NAVER|Instagram|FBAN|FBAV|FB_IAB|Line\//i.test(ua);
+  if((!KAKAO&&!OTHER)||STANDALONE)return;
+  var carry=function(){var u=location.href;try{var hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
+    if((hs||mine.length||GATE)&&!/[?&#]m=/.test(u)){u=u.split('#')[0]+'#m='+moveCode()}}catch(e){}return u};
+  if(KAKAO&&ANDROID){var done=false;try{done=sessionStorage.getItem('inappTried8')==='1'}catch(e){}
+    if(!done){try{sessionStorage.setItem('inappTried8','1')}catch(e){}location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(carry());return}}
+  var show=function(){if(document.getElementById('inappBar'))return;try{if(sessionStorage.getItem('inappHide8')==='1')return}catch(e){}
+    var app=KAKAO?'카카오톡':/Instagram/i.test(ua)?'인스타그램':/Line\//i.test(ua)?'라인':/NAVER/i.test(ua)?'네이버':'앱',b=document.createElement('div');
+    b.id='inappBar';b.className='inappbar';b.setAttribute('role','alert');
+    var how=IOS?'오른쪽 아래(또는 위) <b>⋯ 또는 공유 버튼</b>을 누르고 <b>「Safari로 열기」</b>(또는 「다른 브라우저로 열기」)를 골라 주세요.':'오른쪽 위(또는 아래) <b>⋮ 메뉴</b>를 누르고 <b>「다른 브라우저로 열기」</b>를 골라 주세요.';
+    b.innerHTML='<div>📲 지금 <b>'+app+' 안</b>에서 열려 있어요. '+app+' 안에서는 내 자리 코드가 따로 저장돼, 나중에 다른 브라우저로 열면 새 자리처럼 보일 수 있어요.<br>'+how+'</div><div class="ib">'+(KAKAO&&ANDROID?'<button type="button" class="go" id="inappGo">기본 브라우저로 열기</button>':'')+'<button type="button" class="x" id="inappX">닫기</button></div>';
+    document.body.appendChild(b);
+    var fit=function(){var h=b.offsetHeight+'px';document.body.style.paddingTop=h;document.documentElement.style.setProperty('--inapp-h',h)};fit();addEventListener('resize',fit);
+    var g=document.getElementById('inappGo');if(g)g.onclick=function(){location.href='kakaotalk://web/openExternal?url='+encodeURIComponent(carry())};
+    document.getElementById('inappX').onclick=function(){try{sessionStorage.setItem('inappHide8','1')}catch(e){}b.remove();document.body.style.paddingTop='';document.documentElement.style.removeProperty('--inapp-h')}};
+  if(document.body)show();else addEventListener('DOMContentLoaded',show)})();
 start();
 })();
 </script>
