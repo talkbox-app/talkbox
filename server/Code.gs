@@ -199,6 +199,19 @@ function fixWords_() {
     for (var a = 0; a < nt.length; a++) for (var b = 0; b < lc; b++) {
       if (nt[a][b] && nt[a][b].indexOf(W) >= 0) { s.getRange(a + 1, b + 1).setNote(noWord_(nt[a][b])); n.notes++; hit++; }
     }
+    // 드롭다운 목록(데이터 확인)에 남은 옛 낱말도 새 말로 (예전 열 배치에서 남은 규칙 포함)
+    var vr = s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns());
+    if (vr.getDataValidations) {
+      var dv = vr.getDataValidations(), dvHit = 0;
+      var nv = dv.map(function (row) { return row.map(function (rule) {
+        if (!rule) return null;
+        var vals = rule.getCriteriaValues && rule.getCriteriaValues(), list = vals && vals[0];
+        if (rule.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST || !Array.isArray(list) || list.join('|').indexOf(W) < 0) return rule;
+        dvHit++;
+        return rule.copy().requireValueInList(list.map(noWord_), vals[1] !== false).build();
+      }); });
+      if (dvHit) { vr.setDataValidations(nv); n.rules = (n.rules || 0) + dvHit; hit++; }
+    }
     if (name === TAB.ISSUE && lr >= 2) {
       var h = s.getRange(2, 8, lr - 1, 1).getValues();
       for (var k = 0; k < h.length; k++) if (str_(h[k][0]) === OLD_SRC) { s.getRange(k + 2, 8).setValue(ISSUE_SRCS[0]); n.src++; hit++; }
