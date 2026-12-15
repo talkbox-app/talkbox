@@ -187,6 +187,7 @@ function noWord_(t) {
 function fixWords_() {
   var W = '\uB3D9\uB8CC', ss = SpreadsheetApp.getActive(), n = { cells: 0, notes: 0, src: 0, tabs: [] };
   ss.getSheets().forEach(function (s) {
+    if (s.getType && s.getType() !== SpreadsheetApp.SheetType.GRID) return;   // 차트 전용 시트 등은 건너뜀
     var name = s.getName(), lr = s.getLastRow(), lc = s.getLastColumn();
     if (!lr || !lc) return;
     var whole = [TAB.SETTINGS, TAB.HOME, TAB.HELP].indexOf(name) >= 0 || /인수인계|대시보드/.test(name);
