@@ -22,7 +22,7 @@
 // ■ 라인은 둘로 나뉩니다.
 //  - 블라인드 라인: 「고충(비공개)」 탭. 고충과 '대의원에게 바라는 점'이 쌓입니다. 앱에는 건수만 보이고,
 //    보낸 사람만 접수번호 + 확인코드로 진행과 답변을 봅니다.
-//  - 공개 라인: 「안건」 「처리기록」 「댓글」 탭. 동료가 제안한 안건은 '검토 대기'로 들어오고
+//  - 공개 라인: 「안건」 「처리기록」 「댓글」 탭. 조합원이 제안한 안건은 '검토 대기'로 들어오고
 //    대의원이 '공개'로 바꾸면 앱에 나타납니다. 진행 과정은 모두가 봅니다.
 //  - 대의원대회: 의견 투표는 카톡 단톡방에서 하고, 「대의원대회」 탭에 결과와 대의원의 실제 투표를 적으면
 //    앱의 안건 타임라인에 공개됩니다.
@@ -84,7 +84,7 @@ var LIMIT = {
   backupMissAll: 300,      // 기록 되찾기 실패 (앱 전체, 10분)
   backupBlobMax: 40000,    // 맡길 수 있는 기록 크기 (글자 수)
   backupKeepDays: 400,     // 이만큼 저장이 없던 맡긴 기록은 지움
-  seatIdleDays: 30         // 자리가 다 찼을 때, 이만큼 안 연 휴대폰의 자리를 넘겨줌
+  seatIdleDays: 90         // 기본값: 자리가 다 찼을 때, 이만큼 안 연 휴대폰의 자리를 넘겨줌 (대의원 모드에서 60·90·180일·끔 선택)
 };
 
 var MAX_FAIL = 5;                                             // 번호 하나당 틀릴 수 있는 횟수 (6시간)
@@ -101,7 +101,7 @@ var G_STAGES = ['접수', '확인', '처리 중', '답변 완료'];       // 고
 var CATS = ['안전', '근무환경', '임금·수당', '근무시간·교대', '복지', '기타'];
 var KINDS = ['고충', '대의원에게'];
 var ISSUE_STATES = ['검토 대기', '공개', '비공개'];            // 안건 F열 ('공개'만 앱에 보임)
-var ISSUE_SRCS = ['동료 제안', '대의원', '고충에서'];          // 안건 H열 (앱의 '출처' 표시)
+var ISSUE_SRCS = ['조합원 제안', '대의원', '고충에서'];          // 안건 H열 (앱의 '출처' 표시)
 var CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';           // 헷갈리는 0 O 1 I 제외
 
 // 공지 사진 읽기 (Gemini). 자세한 쓰는 법은 시트의 「사용법」 탭.
@@ -152,7 +152,7 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead'];
+var ADM_READS = ['logout', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList'];
 function doPost(e) {
   var out;
   try {
@@ -174,6 +174,40 @@ function doPost(e) {
 // =====================================================================
 //  공통 도우미
 // =====================================================================
+// 예전 행의 출처 값(옛 낱말)도 새 말로 보여 줘요. 새로 쓰는 값은 ISSUE_SRCS[0].
+var OLD_SRC = '\uB3D9\uB8CC \uC81C\uC548';
+function srcName_(v) { v = str_(v); return !v || v === OLD_SRC ? ISSUE_SRCS[0] : v; }
+// 시트에 남은 옛 낱말을 새 말로 (대의원 모드 fixWords에서 씀)
+function noWord_(t) {
+  var W = '\uB3D9\uB8CC';
+  return String(t).split('다른 ' + W + '는').join('다른 사람은').split(W + '들').join('조합원들').split(W + '가').join('조합원이')
+    .split(W + '는').join('조합원은').split(W + '를').join('조합원을').split(W + '와').join('조합원과').split(W).join('조합원');
+}
+// 설정·홈·대시보드·사용법·인수인계 탭의 글, 모든 탭의 머리글·메모, 안건 출처 값만 고쳐요 (사람이 쓴 글 내용은 건드리지 않음)
+function fixWords_() {
+  var W = '\uB3D9\uB8CC', ss = SpreadsheetApp.getActive(), n = { cells: 0, notes: 0, src: 0, tabs: [] };
+  ss.getSheets().forEach(function (s) {
+    var name = s.getName(), lr = s.getLastRow(), lc = s.getLastColumn();
+    if (!lr || !lc) return;
+    var whole = [TAB.SETTINGS, TAB.HOME, TAB.HELP].indexOf(name) >= 0 || /인수인계|대시보드/.test(name);
+    var rows = whole ? lr : 1, rg = s.getRange(1, 1, rows, lc), v = rg.getValues(), f = rg.getFormulas(), hit = 0;
+    for (var i = 0; i < rows; i++) for (var j = 0; j < lc; j++) {
+      if (typeof v[i][j] === 'string' && !f[i][j] && v[i][j].indexOf(W) >= 0) { s.getRange(i + 1, j + 1).setValue(noWord_(v[i][j])); n.cells++; hit++; }
+    }
+    var nt = s.getRange(1, 1, lr, lc).getNotes();
+    for (var a = 0; a < nt.length; a++) for (var b = 0; b < lc; b++) {
+      if (nt[a][b] && nt[a][b].indexOf(W) >= 0) { s.getRange(a + 1, b + 1).setNote(noWord_(nt[a][b])); n.notes++; hit++; }
+    }
+    if (name === TAB.ISSUE && lr >= 2) {
+      var h = s.getRange(2, 8, lr - 1, 1).getValues();
+      for (var k = 0; k < h.length; k++) if (str_(h[k][0]) === OLD_SRC) { s.getRange(k + 2, 8).setValue(ISSUE_SRCS[0]); n.src++; hit++; }
+    }
+    if (name === TAB.ISSUE && s.getMaxRows() > 1) s.getRange(2, 8, s.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+        .requireValueInList(ISSUE_SRCS, true).setAllowInvalid(true).setHelpText('출처').build());
+    if (hit) n.tabs.push(name);
+  });
+  return n;
+}
 function sheet_(name) {
   var s = SpreadsheetApp.getActive().getSheetByName(name);
   if (!s) throw new Error('시트 탭이 없습니다: ' + name);
@@ -294,9 +328,9 @@ function seat_(token, want) {
     if (have.indexOf(token) < 0) {
       var d = weekDate_();   // 날짜는 그 주 월요일로만 (언제 들어왔는지 짐작 못 하게)
       if (have.length >= cap) {
-        // 자리가 다 찼으면 30일 넘게 안 연 자리 중 가장 오래된 것을 넘겨줌
-        var old = -1, oldT = d.getTime() - idleDays_() * 864e5;
-        rows.forEach(function (r, i) { if (str_(r[0]) && r[2] instanceof Date && r[2].getTime() < oldT) { oldT = r[2].getTime(); old = i; } });
+        // 자리가 다 찼으면 정한 기간(기본 90일) 넘게 안 연 자리 중 가장 오래된 것을 넘겨줌. '끔'이면 넘겨주지 않음
+        var idle = idleDays_(), old = -1, oldT = d.getTime() - idle * 864e5;
+        if (idle > 0) rows.forEach(function (r, i) { if (str_(r[0]) && r[2] instanceof Date && r[2].getTime() < oldT) { oldT = r[2].getTime(); old = i; } });
         if (old < 0) throw new Error('FULL');
         have[have.indexOf(str_(rows[old][0]))] = token;
         s.getRange(old + 2, 1, 1, 3).setValues([[token, d, d]]);
@@ -317,10 +351,10 @@ function clearSeats_(keep) {
   });
 }
 function 오래된자리비우기() {
-  var t = todayDate_().getTime() - idleDays_() * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
+  var days = idleDays_() || LIMIT.seatIdleDays, t = todayDate_().getTime() - days * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
   clearSeats_(function (r) { return r[2] instanceof Date && r[2].getTime() >= t; });
   var after = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
-  SpreadsheetApp.getUi().alert((before - after) + '자리를 비웠어요. (' + idleDays_() + '일 넘게 앱을 열지 않은 휴대폰. 누구 자리인지는 남지 않아요)\n비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 같은 자리로 다시 들어와요.');
+  SpreadsheetApp.getUi().alert((before - after) + '자리를 비웠어요. (' + days + '일 넘게 앱을 열지 않은 휴대폰. 누구 자리인지는 남지 않아요)\n비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 같은 자리로 다시 들어와요.');
 }
 function 자리모두비우기() {
   var ui = SpreadsheetApp.getUi();
@@ -402,7 +436,7 @@ function data_(test) {
     var h = (hist[id] || []).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     return {
       id: id, date: day_(r[1]), cat: str_(r[2]) || '기타', title: str_(r[3]), body: str_(r[4]),
-      likes: Number(r[6]) || 0, src: str_(r[7]) || '동료 제안',
+      likes: Number(r[6]) || 0, src: srcName_(r[7]),
       history: h, stage: h.length ? h[h.length - 1].stage : '접수',
       comments: cms[id] || [],
       meets: meets.filter(function (m) { return m.issueId === id; })
@@ -499,7 +533,7 @@ function submitIssue(key, form) {
   return withLock_(function () {
     var s = sheet_(TAB.ISSUE), n = nextNum_(s, 'A');
     var t = isTest_(key);   // 테스트 안건은 바로 '공개' (테스트 모드에서만 보임)
-    s.appendRow(['A' + n, today_(), cat, safe_((t ? '[테스트] ' : '') + title), safe_(body), t ? '공개' : '검토 대기', 0, '동료 제안', ref_(key, 'A' + n), t ? TEST_MARK : '']);
+    s.appendRow(['A' + n, today_(), cat, safe_((t ? '[테스트] ' : '') + title), safe_(body), t ? '공개' : '검토 대기', 0, ISSUE_SRCS[0], ref_(key, 'A' + n), t ? TEST_MARK : '']);
     refHead_(s, 9);
     if (t) testHead_(s, TAB.ISSUE);
     return 'A' + n;
@@ -524,10 +558,43 @@ function likeIssue(key, id, undo) {
       var n = Math.max(0, (Number(v[i][6]) || 0) + (undo ? -1 : 1));
       if (t && !tr) return n;   // 테스트 모드에서 진짜 안건 공감은 숫자를 바꾸지 않음
       s.getRange(i + 2, 7).setValue(n);
+      if (!t && n !== (Number(v[i][6]) || 0)) likeMonth_(undo ? -1 : 1);   // 이번 달 공감 수 (진짜 안건만, 합계만 남김)
       return n;
     }
     return 0;
   });
+}
+// 달마다 공감 수 합계만 스크립트 속성 likesM 에 남겨요 (누가·어느 안건인지는 남기지 않음). 최근 3달만 보관.
+function likeMonth_(d) {
+  var p = PropertiesService.getScriptProperties(), m = today_().slice(0, 7), o;
+  try { o = JSON.parse(p.getProperty('likesM') || '{}'); } catch (e) { o = {}; }
+  o[m] = Math.max(0, (Number(o[m]) || 0) + d);
+  Object.keys(o).sort().slice(0, -3).forEach(function (k) { delete o[k]; });
+  p.setProperty('likesM', JSON.stringify(o));
+}
+function monthOf_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM');
+  var m = /(\d{4})-(\d{2})/.exec(str_(v)); return m ? m[1] + '-' + m[2] : '';
+}
+// 대의원 모드 '한눈에' 참여 현황: 집계 숫자만 (자리별·사람별·자리와 글을 잇는 정보는 만들지 않음). 테스트 기록은 뺌.
+function activity_(j, g, is, cm) {
+  var cur = today_().slice(0, 7), y = Number(cur.slice(0, 4)), mo = Number(cur.slice(5, 7)) - 1;
+  var prev = mo === 0 ? (y - 1) + '-12' : y + '-' + (mo < 10 ? '0' : '') + mo;
+  var cnt = function (rows, col, m) { return rows.filter(function (r) { return monthOf_(r[col]) === m; }).length; };
+  var lk = {}; try { lk = JSON.parse(PropertiesService.getScriptProperties().getProperty('likesM') || '{}'); } catch (e) {}
+  var pub = is.filter(function (r) { return str_(r[5]) === '공개'; });
+  var ccount = {};
+  cm.forEach(function (r) { if (str_(r[4]) !== '숨김') { var k = str_(r[1]).toUpperCase(); ccount[k] = (ccount[k] || 0) + 1; } });
+  var top = pub.map(function (r) { var id = str_(r[0]).toUpperCase(); return { id: id, title: str_(r[3]), likes: Number(r[6]) || 0, comments: ccount[id] || 0 }; })
+    .filter(function (x) { return x.likes + x.comments > 0; })
+    .sort(function (a, b) { return (b.likes + b.comments) - (a.likes + a.comments) || b.likes - a.likes; }).slice(0, 3);
+  return {
+    seats: { all: j.all, cap: j.total, d7: j.week, d30: j.month, often: j.week, some: Math.max(0, j.month - j.week), rare: Math.max(0, j.all - j.month) },
+    month: cur, prev: prev,
+    griev: [cnt(g, 1, cur), cnt(g, 1, prev)], issues: [cnt(is, 1, cur), cnt(is, 1, prev)], comments: [cnt(cm, 2, cur), cnt(cm, 2, prev)],
+    likes: [lk[cur] == null ? null : Number(lk[cur]), lk[prev] == null ? null : Number(lk[prev])],
+    top: top
+  };
 }
 
 function addComment(key, issueId, body, parentId) {
@@ -854,7 +921,7 @@ function 인수인계() {
   add('', '2. 새 대의원이 확장 프로그램 → Apps Script → 배포 → 배포 관리 → 연필 → 버전: 새 버전 → 배포 (실행: 나, 액세스: 모든 사용자)');
   add('', '3. 주소가 바뀌었다면 앱 화면(GitHub의 index.html)의 SOTONG_API 한 줄을 새 주소로 바꾸기 (자세한 순서는 인수인계 안내서)');
   add('', '4. 새 대의원이 소통창구 관리 메뉴 → 월요일 아침 알림 켜기 (예전 대의원은 Apps Script 트리거에서 자기 알림 지우기)');
-  add('', '5. 동료들의 접수번호·확인코드는 그대로 쓸 수 있다고 안내');
+  add('', '5. 조합원들의 접수번호·확인코드는 그대로 쓸 수 있다고 안내');
   add('', '6. 공지 사진 읽기: 예전 대의원은 메뉴 [공지 사진 자동 읽기 켜기/끄기]로 끄고 자기 Gemini 키를 지우기. 새 대의원은 자기 키를 만들어 넣고 자기 계정으로 다시 켜기');
   add('', '7. 예전 대의원은 시트 공유에서 빠지기');
   s.getRange(1, 1, rows.length, 4).setValues(rows).setVerticalAlignment('top').setWrap(true);
@@ -917,10 +984,10 @@ function columns_() {
     ['분류', '안전, 근무환경 … 중 하나', 110, { list: CATS }],
     ['제목', '앱에 보이는 안건 제목이에요.', 240, { wrap: true }],
     ['내용', '앱에 보이는 안건 설명이에요. 셀을 누르면 전체가 보여요.', 300, { clip: true }],
-    ['공개 여부', '검토 대기: 아직 안 보임 / 공개: 앱에 모두에게 보임 / 비공개: 숨김. 동료 제안은 검토 대기로 들어와요.', 110,
+    ['공개 여부', '검토 대기: 아직 안 보임 / 공개: 앱에 모두에게 보임 / 비공개: 숨김. 조합원 제안은 검토 대기로 들어와요.', 110,
       { list: ISSUE_STATES, chips: { '검토 대기': 'amber', '공개': 'green', '비공개': 'grey' } }],
     ['공감 수', '앱에서 누른 공감 수예요. 자동으로 바뀌니 고치지 마세요.', 80],
-    ['출처', '동료 제안 / 대의원 (직접 올림) / 고충에서 (받은 고충을 정리해 공개)', 110, { list: ISSUE_SRCS }]
+    ['출처', '조합원 제안 / 대의원 (직접 올림) / 고충에서 (받은 고충을 정리해 공개)', 110, { list: ISSUE_SRCS }]
   ];
   C[TAB.HIST] = [
     ['안건 번호', '진행을 적을 안건 번호 (예: A3)', 90],
@@ -1228,7 +1295,7 @@ function drawHome_(ss, s) {
   var how = [
     '1. 위 카드 숫자가 0이 아니면, 카드 아래 링크를 눌러 해당 탭으로 가요.',
     '2. 고충: 답변(I열)을 적고 처리 단계(H열)를 답변 완료로 바꾸면 보낸 사람 앱에 보여요. 고충 내용은 밖으로 옮기지 않아요.',
-    '3. 안건: 동료 제안이 괜찮으면 공개 여부(F열)를 공개로. 진행될 때마다 처리기록 탭에 한 줄씩 (안건 번호 · 날짜 · 단계 · 내용).',
+    '3. 안건: 조합원 제안이 괜찮으면 공개 여부(F열)를 공개로. 진행될 때마다 처리기록 탭에 한 줄씩 (안건 번호 · 날짜 · 단계 · 내용).',
     '4. 댓글: 신고 수가 빨간 댓글을 보고, 내릴 것은 보이기(E열)를 숨김으로. 신고가 ' + HIDE_REPORTS + '건 쌓이면 저절로 숨겨져요.',
     '5. 공지 사진: 드라이브 「공지 넣기」 폴더에 넣으면 소식·일정 탭에 확인 대기로 들어와요. 확인하고 F열을 공개로 바꾸면 앱에 보여요.',
     '6. 카톡 공지는 위쪽 메뉴 [소통창구 관리] → [카톡 공지 문구 만들기]. 더 자세한 설명은 사용법 탭에 있어요.'
@@ -1247,13 +1314,13 @@ function drawHelp_(s) {
       r = function (a, b) { R.push(['r', a, b]); }, p = function (a) { R.push(['p', a, '']); };
 
   t('소통창구 사용법');
-  p('이 시트는 소통창구 앱의 장부예요. 동료가 앱에서 보낸 글이 여기에 쌓이고, 여기서 고친 내용이 앱에 보여요. 아래 순서대로 읽으면 돼요.');
+  p('이 시트는 소통창구 앱의 장부예요. 조합원이 앱에서 보낸 글이 여기에 쌓이고, 여기서 고친 내용이 앱에 보여요. 아래 순서대로 읽으면 돼요.');
 
   h('탭 안내');
   r('홈', '관리판이에요. 지금 처리할 것의 숫자와 다가오는 일정이 보여요. 자동으로 그려지는 탭이라 적지 않아도 돼요.');
   r('사용법', '지금 보고 있는 설명서예요. 메뉴로 다시 만들어져요.');
   r(TAB.GRIEV, '블라인드 라인. 고충과 대의원에게 바라는 점이 쌓여요. 대의원만 보는 탭이에요. 앱에는 건수만 보이고, 보낸 사람만 번호와 확인코드로 단계·답변을 봐요.');
-  r(TAB.ISSUE, '공개 라인. 동료가 제안한 안건은 검토 대기로 들어와요. 공개로 바꾸면 앱에 모두에게 보여요.');
+  r(TAB.ISSUE, '공개 라인. 조합원이 제안한 안건은 검토 대기로 들어와요. 공개로 바꾸면 앱에 모두에게 보여요.');
   r(TAB.HIST, '공개된 안건이 어디까지 진행됐는지 한 줄씩 적는 곳이에요. 마지막 줄의 단계가 앱에 표시돼요.');
   r(TAB.COMMENT, '안건에 달린 익명 댓글이에요. 신고가 들어오면 신고 수가 올라가요.');
   r(TAB.MEET, '대의원대회 기록이에요. 카톡 의견 투표 결과와 대의원의 실제 투표를 적으면 앱에 공개돼요.');
@@ -1270,7 +1337,7 @@ function drawHelp_(s) {
   r(TAB.GRIEV + ' J열 연결 안건', '이 고충을 공개 안건으로 정리했다면 안건 번호(예: A3). 보낸 사람 앱에 그 안건이 연결돼요.');
   r(TAB.GRIEV + ' K열 메모', '앱에 보이지 않는 대의원 메모 칸.');
   r(TAB.ISSUE + ' F열 공개 여부', '검토 대기 / 공개 / 비공개. 공개만 앱에 보여요.');
-  r(TAB.ISSUE + ' H열 출처', '동료 제안 / 대의원 / 고충에서. 앱에 누가 올린 안건인지 표시돼요.');
+  r(TAB.ISSUE + ' H열 출처', '조합원 제안 / 대의원 / 고충에서. 앱에 누가 올린 안건인지 표시돼요.');
   r(TAB.ISSUE + ' 새 줄 직접 추가', '대의원이 직접 안건을 올릴 때: 번호(다음 A번호), 날짜, 분류, 제목, 내용, 공개 여부=공개, 공감 수=0, 출처=대의원.');
   r(TAB.HIST + ' 새 줄', '안건 번호, 날짜, 단계(목록에서 고르기: ' + ALL_STAGES.join(', ') + '), 모두에게 공개되는 한두 줄 내용.');
   r(TAB.COMMENT + ' E열 보이기', '예 = 보임, 숨김 = 앱에서 내림. 신고 수가 ' + HIDE_REPORTS + '건 이상이면 저절로 숨겨져요.');
@@ -1292,8 +1359,8 @@ function drawHelp_(s) {
   r('사용법 보기 / 홈 보기', '이 탭과 관리판으로 바로 가요.');
   r('카톡 공지 문구 만들기', '답변이 올라간 번호, 대의원대회 투표 안내·결과, 매달 숫자를 카톡에 붙일 문구로 만들어 줘요.');
   r('인수인계 정리 탭 만들기', '임기가 끝날 때 남은 일을 탭 하나로 정리해요 (고충 내용은 옮기지 않아요).');
-  r('입장 자리 모두 비우기', '모든 자리를 비워요. 모두 다음에 앱을 열 때 다시 자리를 잡아요. 입장 코드(설정 B1)를 바꿔도 자리가 모두 비워져요. 동료 휴대폰의 자리 코드와 보낸 글 목록은 그대로라, 새 코드만 넣으면 같은 자리로 다시 들어와요.');
-  r('오래 안 쓴 자리 정리', '30일 넘게 앱을 안 연 휴대폰의 자리를 비워요. 폰을 바꾼 사람의 옛 자리가 여기서 정리돼요. 자리가 꽉 차면 서버가 가장 오래 안 쓴 자리를 자동으로 넘겨주기도 해요.');
+  r('입장 자리 모두 비우기', '모든 자리를 비워요. 모두 다음에 앱을 열 때 다시 자리를 잡아요. 입장 코드(설정 B1)를 바꿔도 자리가 모두 비워져요. 조합원 휴대폰의 자리 코드와 보낸 글 목록은 그대로라, 새 코드만 넣으면 같은 자리로 다시 들어와요.');
+  r('오래 안 쓴 자리 정리', '90일 넘게 앱을 안 연 휴대폰의 자리를 비워요 (대의원 모드에서는 30·60·90일 중 골라서). 폰을 바꾼 사람의 옛 자리가 여기서 정리돼요. 자리가 꽉 차면 서버가 정한 기간(기본 90일, 대의원 모드에서 60·90·180일·끔) 넘게 안 쓴 자리 중 가장 오래된 것을 새로 오는 사람에게 넘겨줘요.');
   r('자리 차단', '문제가 된 댓글(C번호)이나 안건 제안(A번호)을 적으면, 그 글을 쓴 휴대폰 자리가 글·댓글·공감·신고를 못 하게 막아요. 누구인지는 대의원도 알 수 없어요. 고충(G번호)은 블라인드를 지키려고 차단 표식을 남기지 않아요.');
   r('차단 풀기', '차단할 때 적었던 글 번호를 골라 풀어요.');
   r(CELL.TEST + ' 대표 테스트 코드', '앱 입장 화면에 넣으면 테스트 모드(노란 띠)로 들어가요. 자리를 안 쓰고, 쓴 고충·안건·댓글·되찾기 기록에 [테스트] 표시가 붙어 다른 사람·알림 메일·카톡 문구·숫자에 안 나와요. 차단·코드 바꾸기도 테스트 자리로만 시험돼요. 입장 코드(B1)를 바꿔도 그대로예요.');
@@ -1730,7 +1797,7 @@ function noticeReport_(r) {
 }
 
 // ===== 처음 설정 (다른 선거구가 복사해서 쓸 때) =====
-// 선거구 이름·총원·입장 코드를 물어보고 「설정」 B10, B2, B1에 적은 뒤, 동료에게 보낼 앱 링크를 보여 줍니다.
+// 선거구 이름·총원·입장 코드를 물어보고 「설정」 B10, B2, B1에 적은 뒤, 조합원에게 보낼 앱 링크를 보여 줍니다.
 function 처음설정() {
   var ui = SpreadsheetApp.getUi(), s = sheet_(TAB.SETTINGS);
   var cur = { name: str_(s.getRange(CELL.DIST).getValue()), cap: str_(s.getRange(CELL.CAP).getValue()), code: str_(s.getRange(CELL.GATE).getValue()) };
@@ -1743,7 +1810,7 @@ function 처음설정() {
   if (name === null) return;
   var cap = ask('처음 설정 2/3', '총원(대의원 포함)을 숫자로 적어 주세요. 예: 25', cur.cap);
   if (cap === null) return;
-  var code = ask('처음 설정 3/3', '동료들이 넣을 입장 코드를 정해 주세요. 영문·숫자 4자 이상, 카톡 단톡방에만 공지하세요.', cur.code ? '(설정됨)' : '');
+  var code = ask('처음 설정 3/3', '조합원들이 넣을 입장 코드를 정해 주세요. 영문·숫자 4자 이상, 카톡 단톡방에만 공지하세요.', cur.code ? '(설정됨)' : '');
   if (code === null) return;
   if (name) s.getRange(CELL.DIST).setValue(name.slice(0, 30));
   if (cap) {
@@ -1759,7 +1826,7 @@ function 처음설정() {
   var link = shareLink_();
   var html = '<div style="font:14px/1.6 sans-serif;padding:6px"><p>저장했어요.</p><p><b>선거구 이름</b> ' + escHtml_(distName_()) +
     '<br><b>총원</b> ' + escHtml_(str_(s.getRange(CELL.CAP).getValue())) + '<br><b>입장 코드</b> ' + (gateCode_() ? '설정됨' : '없음(코드 없이 열림)') + '</p>' +
-    '<p>동료에게 보낼 앱 링크</p><textarea id="l" style="width:100%;height:70px;font:12px sans-serif;box-sizing:border-box">' + escHtml_(link) + '</textarea>' +
+    '<p>조합원에게 보낼 앱 링크</p><textarea id="l" style="width:100%;height:70px;font:12px sans-serif;box-sizing:border-box">' + escHtml_(link) + '</textarea>' +
     '<button onclick="var t=document.getElementById(\'l\');t.select();document.execCommand(\'copy\')">복사</button></div>';
   ui.showModalDialog(HtmlService.createHtmlOutput(html).setWidth(460).setHeight(300), '처음 설정 완료');
 }
@@ -1781,7 +1848,9 @@ function shareLink_() {
 // - 고충(블라인드)에는 표식을 남기지 않습니다.
 function weekDate_() { return new Date(weekOf_(today_()) + 'T00:00:00+09:00'); }
 function hideOrder_(s) { var last = s.getLastRow(); if (last > 2) s.getRange(2, 1, last - 1, 3).sort(1); }
-function idleDays_() { return LIMIT.seatIdleDays; }   // 자리 정리 기준 (30일, 위 LIMIT에서 바꿈)
+// 자리 자동 넘겨주기 기준 (일). 스크립트 속성 seatIdleDays (60·90·180, 0 = 끔). 없으면 LIMIT.seatIdleDays(90).
+var SEAT_AUTO = [60, 90, 180, 0], SEAT_MANUAL = [30, 60, 90];
+function idleDays_() { var v = PropertiesService.getScriptProperties().getProperty('seatIdleDays'); return v == null || SEAT_AUTO.indexOf(Number(v)) < 0 ? LIMIT.seatIdleDays : Number(v); }
 function refSecret_() {
   var p = PropertiesService.getScriptProperties(), k = p.getProperty('refKey');
   if (!k) { k = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('refKey', k); }
@@ -2092,7 +2161,7 @@ function admActions_() {
       var real = function (r, tab) { return !isTestRow_(r, tab); };
       return {
         dist: distName_(), gate: gateCode_(), today: today_(),
-        seats: { all: j.all, week: j.week, month: j.month, cap: j.total },
+        seats: { all: j.all, week: j.week, month: j.month, cap: j.total, auto: idleDays_() },
         griev: { all: g.filter(function (r) { return real(r, TAB.GRIEV); }).length,
           open: g.filter(function (r) { return real(r, TAB.GRIEV) && str_(r[7]) !== '답변 완료'; }).length,
           fresh: g.filter(function (r) { return real(r, TAB.GRIEV) && (str_(r[7]) || '접수') === '접수'; }).length },
@@ -2101,7 +2170,8 @@ function admActions_() {
         comments: { reported: cm.filter(function (r) { return real(r, TAB.COMMENT) && (Number(r[5]) || 0) > 0 && str_(r[4]) !== '숨김'; }).length,
           hidden: cm.filter(function (r) { return real(r, TAB.COMMENT) && (str_(r[4]) === '숨김' || (Number(r[5]) || 0) >= HIDE_REPORTS); }).length },
         pendingNotice: rowsPad_(TAB.NEWS, 6).concat(rowsPad_(TAB.EVENT, 6)).filter(function (r) { return pending_(r[5]); }).length,
-        blocks: blockList_().length, test: countTest_(), gemini: !!geminiKey_()
+        blocks: blockList_().length, test: countTest_(), gemini: !!geminiKey_(),
+        act: activity_(j, g.filter(function (r) { return real(r, TAB.GRIEV); }), is.filter(function (r) { return real(r, TAB.ISSUE); }), cm.filter(function (r) { return real(r, TAB.COMMENT); }))
       };
     },
     // ----- 고충 (확인코드는 보내지 않음) -----
@@ -2143,7 +2213,7 @@ function admActions_() {
       return rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]); }).map(function (r) {
         var id = str_(r[0]).toUpperCase(), h = (st[id] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
         return { id: id, date: day_(r[1]), cat: str_(r[2]), title: str_(r[3]), body: str_(r[4]), state: str_(r[5]) || '검토 대기', likes: Number(r[6]) || 0,
-          src: str_(r[7]) || '동료 제안', test: isTestRow_(r, TAB.ISSUE), stage: h.length ? h[h.length - 1].s : '접수', history: h };
+          src: srcName_(r[7]), test: isTestRow_(r, TAB.ISSUE), stage: h.length ? h[h.length - 1].s : '접수', history: h };
       }).reverse();
     },
     issueSave: function (a) {
@@ -2217,10 +2287,23 @@ function admActions_() {
       clearSeats_(function () { return false; });
       return code;
     },
-    seatsIdle: function () {
-      var t = todayDate_().getTime() - idleDays_() * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
+    seatsIdle: function (a) {
+      var days = SEAT_MANUAL.indexOf(Number(a && a.days)) >= 0 ? Number(a.days) : LIMIT.seatIdleDays;
+      var t = todayDate_().getTime() - days * 864e5, before = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
       clearSeats_(function (r) { return r[2] instanceof Date && r[2].getTime() >= t; });
       return before - rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length;
+    },
+    // 자리별 마지막 사용 주 (번호와 날짜만. 번호는 자리 지문 순서라 누구인지와 상관없음)
+    seatList: function () {
+      return rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).map(function (r, i) {
+        return { n: i + 1, last: r[2] instanceof Date ? Utilities.formatDate(r[2], TZ, 'yyyy-MM-dd') : '' };
+      });
+    },
+    seatAuto: function (a) {
+      var d = Number(a && a.days);
+      if (SEAT_AUTO.indexOf(d) < 0) throw new Error('60·90·180일이나 끔 중에서 골라 주세요');
+      PropertiesService.getScriptProperties().setProperty('seatIdleDays', String(d));
+      return d;
     },
     seatsAll: function () { var n = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length; clearSeats_(function () { return false; }); return n; },
     // ----- 소식·일정·대의원대회 -----
@@ -2301,7 +2384,8 @@ function admActions_() {
         return out;
       });
     },
-    testClear: function () { return clearTestRows_(); }
+    testClear: function () { return clearTestRows_(); },
+    fixWords: function () { return withLock_(fixWords_); }
   };
 }
 function 대의원코드보기() {

@@ -292,7 +292,7 @@ function copy(text){var done=function(){toast('복사했어요. 메모장에 붙
   function fallback(){var a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();ok?done():toast('복사가 안 돼요. 번호를 직접 적어 두세요')}}
 function empty(t){return '<div class="empty">'+esc(t)+'</div>'}
 var INFO={anon:['이름은 어디에도 남지 않아요','이름, 사번, 연락처, 구글 계정을 받지 않아요. 보낸 날짜와 시각도 남기지 않고 몇째 주에 왔는지만 남아서, 대의원도 누가 보냈는지 알 수 없어요.'],
-  blind:['대의원만 읽어요','고충과 바라는 점은 대의원만 시트에서 읽어요. 앱 어디에도 내용이 나오지 않고, 다른 동료는 건수만 봐요. 모두의 문제라면 대의원이 내용을 다시 써서 공개 안건으로 올릴 수 있어요. 원문은 공개되지 않아요.'],
+  blind:['대의원만 읽어요','고충과 바라는 점은 대의원만 시트에서 읽어요. 앱 어디에도 내용이 나오지 않고, 다른 사람은 건수만 봐요. 모두의 문제라면 대의원이 내용을 다시 써서 공개 안건으로 올릴 수 있어요. 원문은 공개되지 않아요.'],
   code:['접수번호와 확인코드','둘 다 맞아야 진행과 답변을 볼 수 있어요. 남이 번호를 알아도 코드 없이는 못 보고, 5번 틀리면 그 번호는 잠겨요. 누가 보냈는지 남기지 않기 때문에 잃어버리면 대의원도 다시 찾아 드릴 수 없어요. 이 휴대폰에 저장해 두면 자동으로 목록에 나와요. 단, 브라우저 기록을 지우면 그 목록도 사라지니 이미지로 저장해 두세요.'],
   stage:['안건은 이렇게 진행돼요','접수 → 검토(현장 확인, 의견 모으기) → 회사 전달(노사협의회·담당 부서) → 협의(회사와 논의) → 결과. 결과는 반영 완료, 미반영 종결(사유 공개), 보류 중 하나예요. 안 된 것도 이유와 함께 공개해요.'],
   approve:['대의원 확인 후 공개돼요','실명 비난이나 개인 사정이 섞인 글이 그대로 올라가는 걸 막으려고, 대의원이 확인한 뒤 공개해요. 보통 하루 안에 확인해요. 비슷한 안건이 이미 있으면 그 안건에 합쳐져요.'],
@@ -395,7 +395,7 @@ function commentsHtml(i){var cs=i.comments,ids={},no={},k=0;cs.forEach(function(
   var one=function(m,re){return '<div class="cm'+(re?' re':'')+'"><div class="h"><span class="meta">익명 '+no[m.id]+' · '+esc(ago(m.date))+'</span><span class="acts">'+(re?'':'<button data-reply="'+esc(m.id)+'">답글</button>')+'<button data-report="'+esc(m.id)+'">신고</button></span></div><div class="body" style="margin-top:4px">'+esc(m.body)+'</div>'+(re?'':'<div class="reBox" id="re-'+esc(m.id)+'" hidden><textarea class="in" maxlength="500" placeholder="익명 '+no[m.id]+'에게 답글"></textarea><button class="btn gray" data-resend="'+esc(m.id)+'" style="margin-top:8px;min-height:44px;font-size:15px">답글 남기기</button></div>')+'</div>'};
   return top.map(function(m){return one(m,false)+cs.filter(function(x){return x.parent===m.id}).map(function(x){return one(x,true)}).join('')}).join('')}
 function issueHtml(i){var me=liked.indexOf(i.id)>=0,c=cls(i.stage);
-  var tl=[{d:i.date,t:'등록',n:i.src==='고충에서'?'받은 고충을 대의원이 정리해 공개':i.src==='대의원'?'대의원이 올림':'동료 제안',c:''}]
+  var tl=[{d:i.date,t:'등록',n:i.src==='고충에서'?'받은 고충을 대의원이 정리해 공개':i.src==='대의원'?'대의원이 올림':'조합원 제안',c:''}]
     .concat(i.history.map(function(h){return{d:h.date,t:h.stage,n:h.note,c:cls(h.stage)}}))
     .concat([].concat.apply([],i.meets.map(function(m){var out=[];if(m.pollResult)out.push({d:m.date,t:'선거구 의견 (카톡)',n:m.pollResult+(m.major?' → 과반 '+m.major:''),c:'vote'});
       out.push({d:m.date,t:'대의원대회',n:m.myVote?('대의원 투표 '+m.myVote+(m.major?(m.myVote===m.major?' · 과반대로':' · 과반과 다르게'):'')+(m.result?'\n'+m.result:'')):(m.poll||'예정'),c:'vote'});return out})))
@@ -524,7 +524,7 @@ function showSeat(first){ls.set('seatNew8',0);var g=document.createElement('div'
 var WARN='<div class="hint" style="background:var(--warn);color:var(--sub)"><b>⚠ 브라우저 기록을 지우면</b> 입장 상태, 내 자리 코드, 이 휴대폰에 저장된 보낸 글 목록이 모두 사라져요. 카톡으로 열었는지 크롬·사파리로 열었는지에 따라서도 따로 저장돼요. <b>이미지로 저장</b>해 사진첩에 남겨 두세요.<br><br>이미지도 코드도 잃어버렸다면 괜찮아요. 고충은 새로 써 주세요. 첫 줄에 "지난번 ○○ 건 이어서"라고 적으면 대의원이 이어서 처리해요. 들어오지 못하면 대의원에게 자리를 비워 달라고 말해 주세요.</div>';
 var FULLMSG='자리(선거구 인원수)가 다 찼어요. 전에 받은 내 자리 코드가 있으면 아래에 넣어 주세요. 없으면 대의원에게 자리를 비워 달라고 말해 주세요.';
 function showGate(wrong,full){if($('#gate'))return;var g=document.createElement('div');g.className='gate';g.id='gate';
-  g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">8선거구 동료만<br>들어올 수 있어요</h1><p class="sub">카톡 단톡방에 공지된 <b>입장 코드</b>를 넣어 주세요. 한 번 넣으면 이 휴대폰에서는 다시 묻지 않아요.</p>'+
+  g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">8선거구 조합원만<br>들어올 수 있어요</h1><p class="sub">카톡 단톡방에 공지된 <b>입장 코드</b>를 넣어 주세요. 한 번 넣으면 이 휴대폰에서는 다시 묻지 않아요.</p>'+
   '<input class="in" id="gIn" autocomplete="off" autocapitalize="characters" placeholder="입장 코드" aria-label="입장 코드">'+
   '<button id="gSeatT" style="display:block;margin:16px auto 0;color:var(--sub);font-size:14px;text-decoration:underline;text-underline-offset:3px">전에 받은 내 자리 코드가 있어요</button>'+
   '<div id="gSeatB" '+(full?'':'hidden')+'><label class="field" for="gSeat">내 자리 코드'+info('seat')+'</label><input class="in" id="gSeat" style="margin-top:0;font-size:18px" autocomplete="off" autocapitalize="characters" placeholder="ABCD-EFGH"></div>'+
