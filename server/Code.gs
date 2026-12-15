@@ -88,6 +88,9 @@ var LIMIT = {
 };
 
 var MAX_FAIL = 5;                                             // 번호 하나당 틀릴 수 있는 횟수 (6시간)
+var DELETED = '삭제';    // 지운 글 표시 (내용은 비우고 줄은 남김, 「관리 기록」 탭에 한 줄)
+var ADM_NAME = '대의원';  // 대의원이 쓴 댓글 표시 (댓글 H열)
+var ADM_LOG = '관리 기록';
 var HIDE_REPORTS = 3;                                         // 신고가 이만큼 쌓이면 댓글을 자동으로 숨김
 var SMALL = 3;                                                // 이보다 적은 건수는 '3건 미만'으로만 공개
 var TZ = 'Asia/Seoul';                                        // 날짜는 항상 한국 시간 기준
@@ -152,7 +155,7 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList'];
 function doPost(e) {
   var out;
   try {
@@ -246,6 +249,19 @@ function day_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
   return String(v || '').trim();
 }
+// 날짜 글자를 2026-03-05 형식으로. 2026-3-5 · 2026.3.5 · 2026/3/5 · 2026년 3월 5일 · 3월 5일 · 3/5 · 3.5 (연도 없으면 올해). 못 읽으면 ''.
+function normDate_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  var t = str_(v).replace(/\s+/g, ' '), y, m, d, x;
+  if ((x = /^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?(?:\s*\(?[월화수목금토일]\)?)?\.?$/.exec(t))) { y = +x[1]; m = +x[2]; d = +x[3]; }
+  else if ((x = /^(\d{1,2})\s*[./월]\s*(\d{1,2})\s*일?(?:\s*\(?[월화수목금토일]\)?)?$/.exec(t))) { y = +today_().slice(0, 4); m = +x[1]; d = +x[2]; }
+  else return '';
+  var dt = new Date(Date.UTC(y, m - 1, d));
+  if (m < 1 || m > 12 || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || y < 2000 || y > 2100) return '';
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+}
+// 예전에 글자로 적은 날짜도 2026-03-05 로 읽어요 (못 읽으면 적힌 그대로)
+function dayN_(v) { return normDate_(v) || day_(v); }
 function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
 function todayDate_() { return new Date(today_() + 'T00:00:00+09:00'); }   // 오늘 0시 (시각은 남기지 않음)
 // 블라인드 글은 날짜 대신 '그 주 월요일'만 남깁니다 (선거구가 작아서 날짜만으로도 짐작될 수 있음)
@@ -417,7 +433,8 @@ function getData(key) {
   if (out.length < 95000) try { c.put(k, out, 60); } catch (e) {}
   return out;
 }
-function data_(test) {
+// adm=true: 대의원 모드용 (숨긴 댓글·승인 대기 안건·확인 대기 공지까지, 표시만 붙여서). 조합원 응답(getData)에는 절대 안 씀
+function data_(test, adm) {
   var griev = rowsT_(TAB.GRIEV, 11, test);
 
   // 처리기록 → 안건별 타임라인 (단계는 마지막 기록 기준)
@@ -430,21 +447,25 @@ function data_(test) {
 
   // 대의원대회 기록 (카톡 투표 결과 + 대의원 실제 투표)
   var meets = rows_(TAB.MEET, 10).filter(function (r) { return str_(r[0]) && str_(r[2]); }).map(function (r) {
-    return { id: str_(r[0]), date: day_(r[1]), title: str_(r[2]), desc: str_(r[3]),
+    return { id: str_(r[0]), date: dayN_(r[1]), title: str_(r[2]), desc: str_(r[3]),
       issueId: str_(r[4]).toUpperCase(), poll: str_(r[5]), pollResult: str_(r[6]), major: str_(r[7]),
       myVote: str_(r[8]), result: str_(r[9]) };
   });
 
   // 댓글 (숨김이거나 신고가 쌓인 것은 빼고)
   var cms = {};
-  rowsT_(TAB.COMMENT, 7, test).forEach(function (r) {
-    var id = str_(r[1]).toUpperCase();
-    if (!str_(r[0]) || !id || !str_(r[3]) || str_(r[4]) === '숨김' || (Number(r[5]) || 0) >= HIDE_REPORTS) return;
-    (cms[id] = cms[id] || []).push({ id: str_(r[0]).toUpperCase(), date: day_(r[2]), body: str_(r[3]), parent: str_(r[6]).toUpperCase() });
+  rowsT_(TAB.COMMENT, 8, test).forEach(function (r) {
+    var id = str_(r[1]).toUpperCase(), hid = str_(r[4]) === '숨김' || (Number(r[5]) || 0) >= HIDE_REPORTS;
+    if (!str_(r[0]) || !id || !str_(r[3]) || str_(r[4]) === DELETED) return;
+    if (hid && !adm) return;
+    var o = { id: str_(r[0]).toUpperCase(), date: day_(r[2]), body: str_(r[3]), parent: str_(r[6]).toUpperCase() };
+    if (str_(r[7]) === ADM_NAME) o.by = ADM_NAME;
+    if (adm) { o.hid = hid ? 1 : 0; o.rep = Number(r[5]) || 0; }
+    (cms[id] = cms[id] || []).push(o);
   });
 
   var issues = rowsT_(TAB.ISSUE, 8, test).filter(function (r) {
-    return str_(r[0]) && str_(r[3]) && str_(r[5]) === '공개';
+    return str_(r[0]) && str_(r[3]) && (adm ? ISSUE_STATES.indexOf(str_(r[5]) || '검토 대기') >= 0 : str_(r[5]) === '공개');
   }).map(function (r) {
     var id = str_(r[0]).toUpperCase();
     var h = (hist[id] || []).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -453,21 +474,26 @@ function data_(test) {
       likes: Number(r[6]) || 0, src: srcName_(r[7]),
       history: h, stage: h.length ? h[h.length - 1].stage : '접수',
       comments: cms[id] || [],
-      meets: meets.filter(function (m) { return m.issueId === id; })
+      meets: meets.filter(function (m) { return m.issueId === id; }),
+      state: adm ? (str_(r[5]) || '검토 대기') : undefined
     };
   });
 
   // 소식·일정: F열이 '확인 대기'인 줄(공지 사진에서 읽어 온 것)은 대의원이 공개로 바꿀 때까지 보내지 않습니다. 비어 있으면 공개.
-  var events = rowsPad_(TAB.EVENT, 6).filter(function (r) { return str_(r[0]) && day_(r[2]) && !pending_(r[5]); }).map(function (r) {
-    return { title: str_(r[0]), kind: str_(r[1]) || '기타', date: day_(r[2]), end: day_(r[3]), note: str_(r[4]) };
+  var events = rowsPad_(TAB.EVENT, 6).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[0]) && day_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
+    var o = { title: str_(r[0]), kind: str_(r[1]) || '기타', date: dayN_(r[2]), end: dayN_(r[3]), note: str_(r[4]) };
+    if (adm) { o.row = r.row; o.pend = pending_(r[5]) ? 1 : 0; }
+    return o;
   });
-  var news = rowsPad_(TAB.NEWS, 6).filter(function (r) { return str_(r[2]) && !pending_(r[5]); }).map(function (r) {
-    return { date: day_(r[0]), kind: str_(r[1]) || '공지', title: str_(r[2]), body: str_(r[3]), pin: str_(r[4]) === '예' };
+  var news = rowsPad_(TAB.NEWS, 6).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
+    var o = { date: dayN_(r[0]), kind: str_(r[1]) || '공지', title: str_(r[2]), body: str_(r[3]), pin: str_(r[4]) === '예' };
+    if (adm) { o.row = r.row; o.pend = pending_(r[5]) ? 1 : 0; }
+    return o;
   });
 
   var url = '';
   try { url = ScriptApp.getService().getUrl(); } catch (e) {}
-  return JSON.stringify({ today: today_(), url: url, test: !!test, dist: distName_(),
+  return JSON.stringify({ today: today_(), url: url, test: !!test, dist: distName_(), adm: adm ? 1 : undefined,
     report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news });
 }
 
@@ -2163,7 +2189,7 @@ function admRowVals_(spec, v) {
 }
 function admChk_(spec, o) { return str_(o[spec.keys[0]]) + '|' + str_(o[spec.need]); }
 function admActions_() {
-  return {
+  var map = {
     logout: function (a, h) {
       withLock_(function () { admProps_().setProperty('admS', JSON.stringify(admSessions_().filter(function (x) { return x.h !== h; }))); });
       return true;
@@ -2171,7 +2197,7 @@ function admActions_() {
     stats: function () {
       var j = joined_(), g = rowsPad_(TAB.GRIEV, 12).filter(function (r) { return str_(r[0]); });
       var is = rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]); });
-      var cm = rowsPad_(TAB.COMMENT, 9).filter(function (r) { return str_(r[0]); });
+      var cm = rowsPad_(TAB.COMMENT, 9).filter(function (r) { return str_(r[0]) && str_(r[4]) !== DELETED; });
       var real = function (r, tab) { return !isTestRow_(r, tab); };
       return {
         dist: distName_(), gate: gateCode_(), today: today_(),
@@ -2190,9 +2216,9 @@ function admActions_() {
     },
     // ----- 고충 (확인코드는 보내지 않음) -----
     grievList: function () {
-      return rowsPad_(TAB.GRIEV, 12).filter(function (r) { return str_(r[0]); }).map(function (r) {
+      return rowsPad_(TAB.GRIEV, 13).filter(function (r) { return str_(r[0]) && str_(r[12]) !== DELETED; }).map(function (r) {
         return { num: str_(r[0]).toUpperCase(), week: day_(r[1]).replace(/\s*주$/, ''), kind: str_(r[2]), cat: str_(r[3]), title: str_(r[4]), body: str_(r[5]),
-          stage: str_(r[7]) || '접수', reply: str_(r[8]), link: str_(r[9]).toUpperCase(), memo: str_(r[10]), test: isTestRow_(r, TAB.GRIEV) };
+          stage: str_(r[7]) || '접수', reply: str_(r[8]), link: str_(r[9]).toUpperCase(), memo: str_(r[10]), test: isTestRow_(r, TAB.GRIEV), hid: str_(r[12]) === '숨김' };
       }).reverse();
     },
     grievSave: function (a) {
@@ -2224,7 +2250,7 @@ function admActions_() {
     issueList: function () {
       var st = {};
       rowsPad_(TAB.HIST, 4).forEach(function (r) { var id = str_(r[0]).toUpperCase(); if (id && ALL_STAGES.indexOf(str_(r[2])) >= 0) (st[id] = st[id] || []).push({ d: day_(r[1]), s: str_(r[2]), n: str_(r[3]) }); });
-      return rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]); }).map(function (r) {
+      return rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]) && str_(r[5]) !== DELETED; }).map(function (r) {
         var id = str_(r[0]).toUpperCase(), h = (st[id] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
         return { id: id, date: day_(r[1]), cat: str_(r[2]), title: str_(r[3]), body: str_(r[4]), state: str_(r[5]) || '검토 대기', likes: Number(r[6]) || 0,
           src: srcName_(r[7]), test: isTestRow_(r, TAB.ISSUE), stage: h.length ? h[h.length - 1].s : '접수', history: h };
@@ -2242,7 +2268,7 @@ function admActions_() {
           return n;
         }
         var f = findRow_(TAB.ISSUE, id, 6);
-        if (!f) throw new Error(id + ' 안건이 없어요');
+        if (!f || str_(f.v[5]) === DELETED) throw new Error(id + ' 안건이 없어요');
         f.s.getRange(f.row, 3, 1, 4).setValues([[cat, safe_(title), safe_(body), state]]);
         return id;
       });
@@ -2270,9 +2296,72 @@ function admActions_() {
         return true;
       });
     },
+    // ----- 실제 앱 화면 그대로 (대의원 모드) -----
+    appData: function () {
+      return { d: JSON.parse(data_(false, true)), g: map.grievList(), news: map.rows({ tab: 'news' }), event: map.rows({ tab: 'event' }) };
+    },
+    admCode: function () { return admCode_(); },
+    admRegen: function () { return withLock_(function () { var n = newAdminCode_(); setAdminCode_(n); return n; }); },   // 대의원 코드 새로 만들기 (모든 세션 끊김)   // 관리 탭 「대의원 코드 보기」 (대의원 세션만)
+    commentAdd: function (a) {   // 대의원 이름으로 댓글 (자리 안 씀)
+      var issueId = str_(a.issue).toUpperCase(), body = txt_(a.body, 500), parentId = str_(a.parent).toUpperCase();
+      if (body.length < 2) throw new Error('댓글을 적어 주세요');
+      return withLock_(function () {
+        var f = findRow_(TAB.ISSUE, issueId, 6);
+        if (!f || str_(f.v[5]) === DELETED) throw new Error(issueId + ' 안건이 없어요');
+        var s = sheet_(TAB.COMMENT), n = nextNum_(s, 'C');
+        if (parentId) {
+          var p = findRow_(TAB.COMMENT, parentId, 7);
+          if (!p || str_(p.v[1]).toUpperCase() !== issueId) throw new Error('답글을 달 댓글이 없습니다');
+          if (str_(p.v[6])) parentId = str_(p.v[6]).toUpperCase();
+        }
+        s.appendRow(['C' + n, issueId, today_(), safe_(body), '예', 0, parentId, ADM_NAME, '']);
+        return 'C' + n;
+      });
+    },
+    issueShow: function (a) {   // 안건 숨기기(비공개)·다시 보이기(공개)
+      var id = str_(a.id).toUpperCase();
+      return withLock_(function () {
+        var f = findRow_(TAB.ISSUE, id, 6);
+        if (!f || str_(f.v[5]) === DELETED) throw new Error(id + ' 안건이 없어요');
+        f.s.getRange(f.row, 6).setValue(a.show ? '공개' : '비공개');
+        admLog_(a.show ? '다시 보이기' : '숨기기', id);
+        return true;
+      });
+    },
+    grievHide: function (a) {
+      var num = normNum_(a.num);
+      return withLock_(function () {
+        var f = findRow_(TAB.GRIEV, num, 13);
+        if (!f || str_(f.v[12]) === DELETED) throw new Error(num + ' 글이 없어요');
+        f.s.getRange(f.row, 13).setValue(a.hide ? '숨김' : '');
+        admLog_(a.hide ? '숨기기' : '숨김 풀기', num);
+        return true;
+      });
+    },
+    del: function (a) {   // 지우기: 내용은 비우고 '삭제' 표시와 기록만 남김 (되돌릴 수 없음)
+      var kind = str_(a.kind), id = kind === 'griev' ? normNum_(a.id) : str_(a.id).toUpperCase();
+      return withLock_(function () {
+        if (kind === 'comment') {
+          var c = findRow_(TAB.COMMENT, id, 5);
+          if (!c || str_(c.v[4]) === DELETED) throw new Error(id + ' 댓글이 없어요');
+          c.s.getRange(c.row, 4, 1, 2).setValues([['(지운 댓글)', DELETED]]);
+        } else if (kind === 'issue') {
+          var i = findRow_(TAB.ISSUE, id, 6);
+          if (!i || str_(i.v[5]) === DELETED) throw new Error(id + ' 안건이 없어요');
+          i.s.getRange(i.row, 4, 1, 3).setValues([['(지운 안건)', '', DELETED]]);
+        } else if (kind === 'griev') {
+          var g = findRow_(TAB.GRIEV, id, 13);
+          if (!g || str_(g.v[12]) === DELETED) throw new Error(id + ' 글이 없어요');
+          g.s.getRange(g.row, 5, 1, 2).setValues([['(지운 글)', '']]);
+          g.s.getRange(g.row, 13).setValue(DELETED);
+        } else throw new Error('잘못된 요청입니다');
+        admLog_('지우기', id);
+        return true;
+      });
+    },
     // ----- 댓글 -----
     commentList: function () {
-      return rowsPad_(TAB.COMMENT, 9).filter(function (r) { return str_(r[0]); }).map(function (r) {
+      return rowsPad_(TAB.COMMENT, 9).filter(function (r) { return str_(r[0]) && str_(r[4]) !== DELETED; }).map(function (r) {
         var rep = Number(r[5]) || 0;
         return { id: str_(r[0]).toUpperCase(), issue: str_(r[1]).toUpperCase(), date: day_(r[2]), body: str_(r[3]),
           hidden: str_(r[4]) === '숨김' || rep >= HIDE_REPORTS, manual: str_(r[4]) === '숨김', reports: rep, parent: str_(r[6]).toUpperCase(), test: isTestRow_(r, TAB.COMMENT) };
@@ -2283,6 +2372,7 @@ function admActions_() {
       return withLock_(function () {
         var f = findRow_(TAB.COMMENT, id, 6);
         if (!f) throw new Error(id + ' 댓글이 없어요');
+        if (str_(f.v[4]) === DELETED) throw new Error('지운 댓글이에요');
         if (a.show) f.s.getRange(f.row, 5, 1, 2).setValues([['예', 0]]);   // 다시 보이기: 신고 수도 0으로
         else f.s.getRange(f.row, 5).setValue('숨김');
         return true;
@@ -2331,9 +2421,18 @@ function admActions_() {
       var spec = ADM_TABS[a.tab], v = a.v && typeof a.v === 'object' ? a.v : {};
       if (!spec) throw new Error('잘못된 요청입니다');
       if (!str_(v[spec.need])) throw new Error('제목을 적어 주세요');
-      var day = /^\d{4}-\d{2}-\d{2}$/;
-      ['date', 'end'].forEach(function (k) { if (str_(v[k]) && !day.test(str_(v[k]))) throw new Error('날짜는 2026-03-05 처럼 적어 주세요'); });
-      if (a.tab === 'event' && !str_(v.date)) throw new Error('시작일을 적어 주세요');
+      var row0 = Number(a.row) || 0, old0 = null;
+      if (row0) { var s0 = sheet_(TAB[spec.tab]); if (row0 >= 2 && row0 <= s0.getLastRow()) old0 = admRowVals_(spec, s0.getRange(row0, 1, 1, spec.cols).getValues()[0]); }
+      // 날짜: 달력에서 고른 2026-03-05 형식으로 저장. 예전에 글자로 적은 값(2026.3.5, 3월 5일 등)도 읽어서 바꾸고,
+      // 읽을 수 없는 예전 값은 그대로 둘 때만 남겨요.
+      ['date', 'end'].forEach(function (k) {
+        var raw = str_(v[k]); if (!raw) return;
+        var d = normDate_(raw);
+        if (d) v[k] = d;
+        else if (!(old0 && str_(old0[k]) === raw)) throw new Error('날짜를 달력에서 골라 주세요');
+      });
+      if (a.tab === 'event' && !str_(v.date)) throw new Error('시작일을 골라 주세요');
+      if (str_(v.end) && /^\d{4}-/.test(str_(v.date)) && /^\d{4}-/.test(str_(v.end)) && str_(v.end) < str_(v.date)) throw new Error('끝나는 날이 시작일보다 앞이에요');
       if (a.tab === 'meet' && str_(v.issue) && !/^A\d+$/i.test(str_(v.issue))) throw new Error('연결 안건은 A번호로 적어 주세요');
       return withLock_(function () {
         var s = sheet_(TAB[spec.tab]), n = spec.tab === 'MEET' ? spec.cols : 6;   // 소식·일정의 G열(원본 링크)은 건드리지 않음
@@ -2394,13 +2493,20 @@ function admActions_() {
         var news = sheet_(TAB.NEWS), ev = sheet_(TAB.EVENT), out = { notices: 0, events: 0 };
         ensureCols_(news, 7); ensureCols_(ev, 7);
         ns.forEach(function (n) { if (!str_(n && n.title)) return; news.appendRow([today_(), safe_(txt_(n.category, 20) || '공지'), safe_(txt_(n.title, 100)), safe_(txt_(n.body, 2000)), '', '공개', '앱에서 사진 읽기']); out.notices++; });
-        es.forEach(function (e) { if (!str_(e && e.title) || !/^\d{4}-\d{2}-\d{2}$/.test(str_(e.date))) return; ev.appendRow([safe_(txt_(e.title, 100)), '', str_(e.date), '', safe_(txt_(e.note, 300)), '공개', '앱에서 사진 읽기']); out.events++; });
+        es.forEach(function (e) { var ed = normDate_(e && e.date); if (!str_(e && e.title) || !ed) return; ev.appendRow([safe_(txt_(e.title, 100)), '', ed, '', safe_(txt_(e.note, 300)), '공개', '앱에서 사진 읽기']); out.events++; });
         return out;
       });
     },
     testClear: function () { return clearTestRows_(); },
     fixWords: function () { return withLock_(fixWords_); }
   };
+  return map;
+}
+// 대의원이 숨기기·지우기를 하면 「관리 기록」 탭에 한 줄 (내용은 안 남김)
+function admLog_(what, id) {
+  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(ADM_LOG);
+  if (!s) { s = ss.insertSheet(ADM_LOG); s.appendRow(['때', '한 일', '글 번호']); s.setFrozenRows(1); }
+  s.appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), what, id]);
 }
 function 대의원코드보기() {
   var ui = SpreadsheetApp.getUi(), renewed = admSyncIfNeeded_(), c = admCode_();

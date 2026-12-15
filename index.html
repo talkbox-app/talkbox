@@ -204,6 +204,27 @@ html.stale body::before{content:'';position:fixed;top:0;left:0;right:0;height:3p
 .rf{margin-left:auto;width:44px;height:44px;display:grid;place-items:center;color:var(--sub);border-radius:50%;flex:none}.rf:active{background:var(--soft)}
 .rf.spin svg,#ptr.spin svg{animation:rfs .8s linear infinite}@keyframes rfs{to{transform:rotate(360deg)}}
 #ptr{position:fixed;top:env(safe-area-inset-top);left:50%;z-index:90;width:40px;height:40px;border-radius:50%;background:var(--bg);box-shadow:0 2px 12px rgba(0,0,0,.18);display:grid;place-items:center;color:var(--mute);transform:translate(-50%,-48px)}#ptr.ready{color:var(--cl)}
+.in.din{-webkit-appearance:none;appearance:none;display:block;min-height:52px;text-align:left;line-height:1.2}.in.din::-webkit-date-and-time-value{text-align:left}.in.din::-webkit-calendar-picker-indicator{opacity:.6;width:22px;height:22px}
+:root{--am:#f59f00;--amS:rgba(245,159,0,.13)}
+#admBand{position:fixed;top:0;left:0;right:0;z-index:96;background:var(--am);color:#241600;display:flex;align-items:center;gap:6px;padding:env(safe-area-inset-top) 14px 0;height:calc(40px + env(safe-area-inset-top));font-size:14px}
+#admBand .shd{width:18px;height:18px}#admBand .bsub{font-size:12px;opacity:.8;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#admBand button{margin-left:auto;flex:none;color:#241600;font-weight:700;text-decoration:underline;min-height:36px}
+html.admmode body{padding-top:calc(40px + env(safe-area-inset-top))}
+html.admmode .page,html.admmode .adm.sheet{top:calc(40px + env(safe-area-inset-top))}
+html.admmode nav.tab .wrap{grid-template-columns:repeat(5,minmax(0,1fr))}
+nav.tab button.admtab{color:var(--am);border-top:2px dashed var(--am)}nav.tab button.admtab[aria-current=page]{color:var(--am);background:var(--amS)}
+.ak{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1.5px dashed var(--am);color:var(--am);background:var(--amS);border-radius:10px;padding:0 10px;min-height:36px;font-size:13px;font-weight:700;line-height:1.2;vertical-align:middle}
+.ak .shd,.hidtag .shd,.admsect .shd,.admT .shd{width:14px;height:14px;flex:none}.ak.wide{display:flex;width:100%;min-height:50px;font-size:15px;margin-top:12px}
+button.ak,.sect .ak,.cm .ak,.ak{color:var(--am)!important}.ak .shd,.hidtag .shd{fill:var(--am)!important;color:var(--am)!important;opacity:1!important}
+.admAsk{z-index:98}.admAsk .box{border:2px dashed var(--am)}.admAsk .aah{display:flex;align-items:center;gap:6px;color:var(--am);font-weight:700;font-size:13px;margin-bottom:10px}.admAsk .aah .shd{width:16px;height:16px;fill:var(--am)}.admAsk .ab{white-space:pre-line}.admAsk .awarn{color:var(--red);font-weight:700;font-size:15px;margin:-10px 0 20px}.admAsk .btn.aok{background:var(--am);color:#241600;font-weight:700}
+.abar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}.admbar{display:flex;flex-wrap:wrap;gap:6px;padding-top:4px;padding-bottom:16px}
+.hidtag{display:inline-flex;align-items:center;gap:4px;color:var(--am);font-size:12px;font-weight:700;border:1px dashed var(--am);border-radius:6px;padding:2px 6px;margin:2px 4px 2px 0;line-height:1.3}
+.tags{display:flex;flex-wrap:wrap;margin-bottom:2px}
+.hidx .t,.hidx .s,.hidx .body,.hidx .h1,.hidx .sub,.hidx .at,.hidx>.h .meta{opacity:.42}
+.admcard{border:1.5px dashed var(--am)!important}.admsect h2{color:var(--am);display:flex;align-items:center;gap:6px}
+.sect .ak{margin-left:auto}.byadm{color:var(--ink);font-weight:700}
+.adm.inl{position:static;inset:auto;z-index:auto;overflow:visible;background:none}.adm.inl .admH{position:static;border-bottom:2px dashed var(--am)}.adm.inl .admT{color:var(--am)}
+.adm.inl .admTabs button[aria-selected=true]{background:var(--am);color:#241600}.adm.sheet .admH{border-bottom:2px dashed var(--am)}.adm.sheet .admT{color:var(--am)}
 .swbar{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:96;min-height:48px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:15px;font-weight:600}
 .mdl{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:mdlIn .15s ease-out}
 .mdl .box{width:100%;max-width:420px;background:var(--bg);color:var(--ink);border-radius:24px;padding:28px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
@@ -408,10 +429,10 @@ function issueById(id){return D.issues.filter(function(x){return x.id===id})[0]}
 
 /* ---------- 이동 ---------- */
 var view='home';
-function go(v,opt){view=v;['home','issues','talk','cal'].forEach(function(k){$('#v-'+k).hidden=k!==v});
+function go(v,opt){if(v==='adm'&&!ADM)v='home';view=v;['home','issues','talk','cal','adm'].forEach(function(k){var x=$('#v-'+k);if(x)x.hidden=k!==v});if(v!=='adm'){var aw=$('#adm.inl');if(aw)aw.remove()}var sw=$('#adm.sheet');if(sw)admSheetClose();
   [].forEach.call(document.querySelectorAll('nav.tab button'),function(b){b.dataset.go===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current')});
   if(v==='talk'){T={step:opt&&opt.check?9:0,kind:'',cat:'',title:'',body:''};drawTalk()}
-  closePage();scrollTo(0,0)}
+  closePage();scrollTo(0,0);if(v==='adm')admOpen()}
 document.addEventListener('click',function(e){var g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go,{check:g.dataset.check});return}
   var o=e.target.closest('[data-open]');if(o){openIssue(o.dataset.open);return}
   var m=e.target.closest('[data-meet]');if(m){openMeet(m.dataset.meet)}});
@@ -421,7 +442,7 @@ function issueRow(i){var c=cls(i.stage);
   return '<button class="li" data-open="'+esc(i.id)+'"><div class="tx"><div class="t">'+esc(i.title)+'</div><div class="s">'+esc(i.cat)+' · '+(sentDays(i)>=0?'회사 전달 '+(sentDays(i)+1)+'일째':esc(ago(lastMove(i))))+(i.likes?' · 공감 '+i.likes:'')+'</div></div><span class="r '+c+'">'+esc(i.stage)+'</span></button>'}
 function evRow(e){var d=dd(e),n=dnum(e.date)-dnum(TODAY);
   return '<div class="li"><span class="ic ev '+(n<=7?'blue':'')+'">'+esc(d==='진행 중'?'진행':d)+'</span><div class="tx"><div class="t">'+esc(e.title)+'</div><div class="s">'+range(e)+(e.note?' · '+esc(e.note):'')+'</div></div></div>'}
-function newsRow(n,open){return '<div class="li" style="align-items:flex-start"><span class="ic '+(n.pin?'blue':'')+'">'+I.bell+'</span><div class="tx"><div class="s" style="margin:0 0 2px">'+(n.pin?'고정 · ':'')+esc(n.kind)+' · '+md(n.date)+'</div><div class="t">'+esc(n.title)+'</div>'+(open?'<div class="body" style="font-size:15px;color:var(--sub);margin-top:4px">'+esc(n.body)+'</div>':'')+'</div></div>'}
+function newsRow(n,open){return '<div class="li" style="align-items:flex-start"><span class="ic '+(n.pin?'blue':'')+'">'+I.bell+'</span><div class="tx"><div class="s" style="margin:0 0 2px">'+(n.pin?'고정 · ':'')+esc(n.kind)+' · '+md(n.date)+' · 대의원</div><div class="t">'+esc(n.title)+'</div>'+(open?'<div class="body" style="font-size:15px;color:var(--sub);margin-top:4px">'+esc(n.body)+'</div>':'')+'</div></div>'}
 function meetRow(m){var up=!m.myVote;
   return '<button class="li" data-meet="'+esc(m.id)+'"><span class="ic ev '+(up?'blue':'')+'">'+I.vote+'</span><div class="tx"><div class="t">'+esc(m.title)+'</div><div class="s">'+md(m.date)+' 대의원대회 · '+esc(up?(m.poll||'카톡 단톡방에서 의견 받는 중'):(m.major&&m.myVote===m.major?'과반 의견대로 '+m.myVote:'대의원 투표 '+m.myVote))+'</div></div>'+CHEV+'</button>'}
 
@@ -468,9 +489,13 @@ function meetTl(m){return [['카톡 의견 받기',m.poll||'카톡 단톡방',tr
 function openMeet(id){var m=D.meets.filter(function(x){return x.id===id})[0];if(!m)return;var is=m.issueId&&issueById(m.issueId);
   openPage('','<div class="hello"><p class="meta">'+md(m.date)+' 대의원대회</p><h1 class="h1" style="margin-top:6px">'+esc(m.title)+'</h1>'+(m.desc?'<p class="sub body">'+esc(m.desc)+'</p>':'')+'</div>'+
   '<div class="band"></div><ol class="tl">'+meetTl(m)+'</ol>'+verdict(m)+(is?'<div class="band"></div><div class="sect"><h2>관련 안건</h2></div><div class="list">'+issueRow(is)+'</div>':''))}
-function commentsHtml(i){var cs=i.comments,ids={},no={},k=0;cs.forEach(function(m){ids[m.id]=1});cs.forEach(function(m){no[m.id]=++k});
+function commentsHtml(i){var cs=i.comments,ids={},no={},k=0;cs.forEach(function(m){ids[m.id]=1});cs.forEach(function(m){if(!m.by&&!m.hid)no[m.id]=++k});
   var top=cs.filter(function(m){return !m.parent||!ids[m.parent]});if(!top.length)return '<p class="empty" style="padding-top:8px">첫 의견을 남겨 주세요.</p>';
-  var one=function(m,re){return '<div class="cm'+(re?' re':'')+'"><div class="h"><span class="meta">익명 '+no[m.id]+' · '+esc(ago(m.date))+'</span><span class="acts">'+(re?'':'<button data-reply="'+esc(m.id)+'">답글</button>')+'<button data-report="'+esc(m.id)+'">신고</button></span></div><div class="body" style="margin-top:4px">'+esc(m.body)+'</div>'+(re?'':'<div class="reBox" id="re-'+esc(m.id)+'" hidden><textarea class="in" maxlength="500" placeholder="익명 '+no[m.id]+'에게 답글"></textarea><button class="btn gray" data-resend="'+esc(m.id)+'" style="margin-top:8px;min-height:44px;font-size:15px">답글 남기기</button></div>')+'</div>'};
+  var one=function(m,re){var who=m.by?'<b class="byadm">대의원</b>':no[m.id]?'익명 '+no[m.id]:'익명',mid=esc(m.id);
+    var acts=(re?'':'<button data-reply="'+mid+'">답글</button>')+(ADM||m.by?'':'<button data-report="'+mid+'">신고</button>');
+    var adm=ADM?'<div class="abar">'+(m.hid?hidTag('숨김 · 조합원에게 안 보임'+(m.rep?' · 신고 '+m.rep:'')):m.rep?hidTag('신고 '+m.rep):'')+ak(m.hid?'cShow':'cHide',m.hid?'숨김 풀기':'숨기기',did(m.id))+ak('cDel','지우기',did(m.id))+(m.by?'':ak('cBlock','쓴 자리 차단',did(m.id)))+'</div>':'';
+    return '<div class="cm'+(re?' re':'')+(ADM&&m.hid?' hidx':'')+'"><div class="h"><span class="meta">'+who+' · '+esc(ago(m.date))+'</span><span class="acts">'+acts+'</span></div><div class="body" style="margin-top:4px">'+esc(m.body)+'</div>'+adm+
+     (re?'':'<div class="reBox" id="re-'+mid+'" hidden><textarea class="in" maxlength="500" placeholder="'+(ADM?'대의원 이름으로 답글':(m.by?'대의원':'익명 '+no[m.id])+'에게 답글')+'"></textarea><button class="'+(ADM?'ak wide':'btn gray')+'" data-resend="'+mid+'" style="margin-top:8px;min-height:44px;font-size:15px">'+(ADM?I.shield+'<span>대의원 이름으로 답글</span>':'답글 남기기')+'</button></div>')+'</div>'};
   return top.map(function(m){return one(m,false)+cs.filter(function(x){return x.parent===m.id}).map(function(x){return one(x,true)}).join('')}).join('')}
 function issueHtml(i){var me=liked.indexOf(i.id)>=0,c=cls(i.stage);
   var tl=[{d:i.date,t:'등록',n:i.src==='고충에서'?'받은 고충을 대의원이 정리해 공개':i.src==='대의원'?'대의원이 올림':'조합원 제안',c:''}]
@@ -606,7 +631,7 @@ $('#calNext').addEventListener('click',function(){moveMonth(1)});
 function drawAll(){drawHome();drawIssues();drawCal()}
 /* 대표 테스트 코드로 들어오면 노란 띠 (쓴 글은 남에게 안 보임) */
 function testBar(on){var b=document.getElementById('testBar');if(on&&!b){b=document.createElement('div');b.id='testBar';b.setAttribute('role','status');b.textContent='테스트 모드 · 다른 사람에게 안 보여요';document.body.appendChild(b)}else if(!on&&b)b.remove();document.documentElement.classList.toggle('testmode',!!on)}
-function load(){return api('getData').then(function(s){D=JSON.parse(s);LAST_LOAD=Date.now();modeSwap(!!D.test);document.documentElement.classList.remove('stale');ls.set('data8',{g:GATE,s:s});if(D.dist&&D.dist!==ls.get('dist8','')){ls.set('dist8',D.dist);applyDist(D.dist)}testBar(!!D.test);if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();ping()})}
+function load(){if(ADM)return admLoad();return api('getData').then(function(s){D=JSON.parse(s);LAST_LOAD=Date.now();modeSwap(!!D.test);document.documentElement.classList.remove('stale');ls.set('data8',{g:GATE,s:s});if(D.dist&&D.dist!==ls.get('dist8','')){ls.set('dist8',D.dist);applyDist(D.dist)}testBar(!!D.test);if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();ping()})}
 function ping(){if(ls.get('ping8','')===TODAY)return;api('ping').then(function(){ls.set('ping8',TODAY)},function(){})}
 $('#preview').hidden=LIVE||!!API;drawChips();go('home');(function(){var dc=ls.get('dist8','');if(dc)applyDist(dc);else loadMeta()})();
 function moveCode(){var t={s:normSeat(ls.get('seat8','')),g:GATE||'',m:mine.slice(0,20),l:liked.slice(0,200),k:ls.get('rk8','')};return btoa(unescape(encodeURIComponent(JSON.stringify(t)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -739,7 +764,7 @@ function start(){takeMove();takeRecover();var go=function(){if(needInstall())ret
   if(REC&&GATE)restore().then(go,function(e){if(e&&e.message==='NEED_CODE'){GATE='';try{localStorage.removeItem('gate8')}catch(x){}if(!$('#gate'))showGate(true)}else go()});else go()}
 /* 지난번에 받은 내용을 먼저 보여 주고, 새 내용이 오면 바꿔요 (같은 입장 코드일 때만) */
 function showCached(){var c=ls.get('data8',null);if(!c||!GATE||c.g!==GATE||!c.s)return false;try{D=JSON.parse(c.s);modeSwap(!!D.test);testBar(!!D.test);if(D.today&&D.today>TODAY)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();document.documentElement.classList.add('stale');return true}catch(e){return false}}
-function start2(){var cached=showCached();load().then(function(){var g=$('#gate');if(g)g.remove();if(ls.get('seatNew8',0))showSeat(true);if(LIVE&&google.script.url)google.script.url.getLocation(function(l){var i=l&&l.parameter&&l.parameter.i;if(i){go('issues');openIssue(String(i).toUpperCase())}});else if(API){var m=/[?&]i=([A-Za-z0-9]+)/.exec(location.search);if(m){go('issues');openIssue(m[1].toUpperCase())}}},
+function start2(){if(admTok()){var g0=$('#gate');if(g0)g0.remove();admEnter();return}var cached=showCached();load().then(function(){var g=$('#gate');if(g)g.remove();if(ls.get('seatNew8',0))showSeat(true);if(LIVE&&google.script.url)google.script.url.getLocation(function(l){var i=l&&l.parameter&&l.parameter.i;if(i){go('issues');openIssue(String(i).toUpperCase())}});else if(API){var m=/[?&]i=([A-Za-z0-9]+)/.exec(location.search);if(m){go('issues');openIssue(m[1].toUpperCase())}}},
   function(err){document.documentElement.classList.remove('stale');if(err&&err.message==='NEED_CODE')return showGate(!!GATE);if(err&&err.message==='FULL')return showGate(false,true);if(cached)return toast('새 내용을 불러오지 못했어요. 지난번 내용을 보여 드려요');['#hIssues','#iList','#hEvents'].forEach(function(s){$(s).innerHTML=empty('불러오지 못했어요. 잠시 후 새로고침해 주세요.')})})}
 function showSeat(first){ls.set('seatNew8',0);var g=document.createElement('div');g.className='gate';g.id='seatPg';var code=seatFmt();
   g.innerHTML='<div class="wrap"><div class="flow"><h1 class="h1">'+(first?'들어왔어요.<br>내 자리 코드를 챙겨 두세요':'내 자리 코드')+'</h1><p class="sub">브라우저 기록을 지우거나 휴대폰을 바꾸면 이 코드로 같은 자리에 다시 들어와요.'+info('seat')+'</p>'+
@@ -775,32 +800,34 @@ function admTok(){var t=ls.get('adm8',null);return t&&t.exp>Date.now()&&/^[0-9a-
 function admPost(fn,args,slow){return new Promise(function(res,rej){if(!API)return rej(new Error('미리보기에서는 대의원 모드를 쓸 수 없어요'));if(navigator.onLine===false)return rej(new Error(NET_DOWN));
   var ac=typeof AbortController!=='undefined'?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort()},slow?90000:30000);
   fetch(API,{method:'POST',body:JSON.stringify({fn:fn,args:args}),redirect:'follow',signal:ac?ac.signal:undefined}).then(function(x){return x.json()}).then(function(j){clearTimeout(tm);if(j&&j.ok)res(j.data);else rej(new Error(j&&j.error||'잠시 후 다시 해 주세요'))},function(e){clearTimeout(tm);rej(new Error(e&&e.name==='AbortError'?NET_SLOW:NET_DOWN))})})}
-function admApi(action,payload,slow){var tok=admTok();if(!tok){admLogin('다시 들어와 주세요');return Promise.reject(new Error('ADM_NEED'))}
+function admApi(action,payload,slow){if(!ADM_R[action])return admAsk(admMsg(action,payload||{})).then(function(ok){if(!ok)throw new Error('ADM_CANCEL');return admApi0(action,payload,slow)});return admApi0(action,payload,slow)}
+function admApi0(action,payload,slow){var tok=admTok();if(!tok){admLogin('다시 들어와 주세요');return Promise.reject(new Error('ADM_NEED'))}
   return admPost('admin',[tok,action,payload||{}],slow).then(null,function(e){if(e.message==='ADM_NEED'){ls.set('adm8',null);admLogin('12시간이 지났거나 대의원 코드가 바뀌어서 다시 들어와야 해요')}throw e})}
-function admErr(e){var m=e&&e.message||'';if(m==='ADM_NEED')return;toast(m)}
+function admErr(e){var m=e&&e.message||'';if(m==='ADM_NEED')return;if(m==='ADM_CANCEL')return toast('취소했어요. 아무것도 바뀌지 않았어요');toast(m)}
 function admLoginTry(code){code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return admPost('adminLogin',[code]).then(function(r){ls.set('adm8',{token:r.token,exp:r.exp});return true},function(e){var m=e.message||'';
   if(/^ADM_WRONG:/.test(m))throw new Error('대의원 코드가 맞지 않아요. '+m.split(':')[1]+'번 더 틀리면 잠시 잠겨요');if(/^ADMLOCK:/.test(m))throw new Error('여러 번 틀려서 잠겼어요. '+m.split(':')[1]+'분 뒤 다시 해 주세요');throw e})}
-function admLogin(msg){if(admTok())return admOpen();if($('#admLog'))return;var w=document.createElement('div');w.className='mdl';w.id='admLog';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+function admLogin(msg){if(admTok())return admEnter();if($('#admLog'))return;var w=document.createElement('div');w.className='mdl';w.id='admLog';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
   w.innerHTML='<div class="box"><h2>대의원 모드</h2><p>'+esc(msg||'대의원 코드(20자)를 넣어 주세요. 대의원 모드는 자리를 쓰지 않아요.')+'</p><input class="in" id="admIn" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="대의원 코드" aria-label="대의원 코드" style="margin-top:8px;text-align:center;letter-spacing:.06em"><p class="meta" id="admMsg" role="alert" style="min-height:22px;margin:10px 0 12px;color:var(--red)"></p><div class="row"><button class="btn gray" data-a="0">취소</button><button class="btn" data-a="1">들어가기</button></div></div>';
   document.body.appendChild(w);var inp=w.querySelector('#admIn'),ok=w.querySelector('[data-a="1"]');setTimeout(function(){inp.focus()},50);
   var go=function(){var v=inp.value;if(v.replace(/[^A-Za-z0-9]/g,'').length<16){w.querySelector('#admMsg').textContent='대의원 코드는 20자예요';return}ok.disabled=true;ok.textContent='확인 중';
-    admLoginTry(v).then(function(){w.remove();admOpen()},function(e){ok.disabled=false;ok.textContent='들어가기';inp.value='';w.querySelector('#admMsg').textContent=e.message})};
+    admLoginTry(v).then(function(){w.remove();admEnter()},function(e){ok.disabled=false;ok.textContent='들어가기';inp.value='';w.querySelector('#admMsg').textContent=e.message})};
   w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;if(b.dataset.a==='1')go();else w.remove()});w.addEventListener('keydown',function(e){if(e.key==='Enter')go();if(e.key==='Escape')w.remove()})}
-function admOut(){var tok=admTok();if(tok)admPost('admin',[tok,'logout',{}]).then(null,function(){});ls.set('adm8',null);var w=$('#adm');if(w)w.remove();document.body.style.overflow='';toast('대의원 모드에서 나왔어요')}
-var ATABS=[['home','한눈에'],['griev','고충'],['issue','안건'],['comment','댓글'],['seat','자리·차단'],['news','소식·일정'],['meet','대의원대회'],['photo','공지 사진']];
-function admOpen(tab){var w=$('#adm');if(!w){w=document.createElement('div');w.id='adm';w.className='adm';w.setAttribute('role','dialog');w.setAttribute('aria-label','대의원 모드');document.body.appendChild(w);w.addEventListener('click',admClick);w.addEventListener('change',admChange)}
-  if(tab)AD.tab=tab;document.body.style.overflow='hidden';
-  w.innerHTML='<header class="admH"><div class="admT"><b>대의원 모드</b><span class="meta" style="margin-left:8px">자리 안 씀</span><button id="admX" style="margin-left:auto;color:var(--cl);font-weight:600;min-height:44px;padding:0 4px">나가기</button></div>'+
+function admOut(){var tok=admTok();if(tok)admPost('admin',[tok,'logout',{}]).then(null,function(){});ls.set('adm8',null);admExitUi();toast('대의원 모드에서 나왔어요');if(GATE)load().then(null,function(){});else showGate(false)}
+var ATABS=[['home','한눈에'],['seat','자리·차단'],['meet','대의원대회'],['photo','공지 사진'],['code','대의원 코드']];
+function admOpen(tab){if(!ADM)return admEnter();if(view!=='adm')return go('adm');var host=$('#v-adm');if(!host)return;if($('#adm.sheet'))admSheetClose();var w=$('#adm');
+  if(!w){w=document.createElement('div');w.id='adm';w.className='adm inl';host.appendChild(w);w.addEventListener('click',admClick);w.addEventListener('change',admChange)}
+  if(tab)AD.tab=tab;if(!ATABS.some(function(t){return t[0]===AD.tab}))AD.tab='home';AD.mode='tab';
+  w.innerHTML='<header class="admH"><div class="admT">'+I.shield+'<b style="margin-left:6px">관리</b><span class="meta" style="margin-left:8px">대의원에게만 보여요 · 글·댓글·소식은 각 화면에서 바로</span></div>'+
    '<div class="admTabs" role="tablist">'+ATABS.map(function(t){return '<button role="tab" data-at="'+t[0]+'" aria-selected="'+(AD.tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div></header><div class="admB" id="admB"><p class="meta" style="padding:24px 0">불러오는 중…</p></div>';
   var s=w.querySelector('[aria-selected="true"]');if(s&&s.scrollIntoView)s.scrollIntoView({inline:'center',block:'nearest'});admDraw()}
-function aB(h){var b=$('#admB');if(b)b.innerHTML=h}
+function aB(h){var b=$('#admB');if(b){b.innerHTML=h;if(h.indexOf('din')>=0)dAll()}}
 function chip(t,c){return '<span class="achip'+(c?' '+c:'')+'">'+esc(t)+'</span>'}
 function tbadge(x){return x&&x.test?chip('테스트','tst'):''}
 function pillsH(id,list,cur){return '<div class="pills apills" data-pills="'+id+'">'+list.map(function(v){return '<button type="button" data-pv="'+esc(v)+'" aria-pressed="'+(v===cur)+'">'+esc(v)+'</button>'}).join('')+'</div>'}
 function pv(id){var b=document.querySelector('[data-pills="'+id+'"] [aria-pressed="true"]');return b?b.dataset.pv:''}
 function fld(label,id,val,o){o=o||{};return '<label class="field" for="'+id+'">'+esc(label)+'</label>'+(o.area?'<textarea class="in" id="'+id+'" maxlength="'+(o.max||2000)+'" style="min-height:'+(o.h||120)+'px">'+esc(val)+'</textarea>':'<input class="in" id="'+id+'" maxlength="'+(o.max||300)+'" value="'+esc(val)+'"'+(o.ph?' placeholder="'+esc(o.ph)+'"':'')+(o.type?' type="'+o.type+'"':'')+'>')}
-function v$(id){var e=document.getElementById(id);return e?e.value.trim():''}
-function admDraw(){var t=AD.tab;aB('<p class="meta" style="padding:24px 0">불러오는 중…</p>');
+function v$(id){var e=document.getElementById(id);if(!e)return '';if(e.type==='date')return e.value||e.dataset.old||'';return e.value.trim()}
+function admDraw(){if(AD.mode==='sheet'){admSheetClose();return admLoad().then(null,admErr)}var t=AD.tab;aB('<p class="meta" style="padding:24px 0">불러오는 중…</p>');
   var fail=function(e){admErr(e);aB('<p class="meta" style="padding:24px 0">불러오지 못했어요. '+esc(e&&e.message||'')+'</p>')};
   if(t==='home')return admApi('stats').then(admHome,fail);
   if(t==='griev')return admApi('grievList').then(function(l){AD.g=l;admGriev()},fail);
@@ -809,7 +836,8 @@ function admDraw(){var t=AD.tab;aB('<p class="meta" style="padding:24px 0">불�
   if(t==='seat')return Promise.all([admApi('stats'),admApi('blocks'),admApi('seatList')]).then(function(a){admSeat(a[0],a[1],a[2])},fail);
   if(t==='news')return admApi('rows',{tab:AD.sub}).then(function(l){AD.r=l;admRows()},fail);
   if(t==='meet')return admApi('rows',{tab:'meet'}).then(function(l){AD.m=l;admMeet()},fail);
-  if(t==='photo')return admPhoto()}
+  if(t==='photo')return admPhoto();
+  if(t==='code')return admApi('admCode').then(admCodeV,fail)}
 function stat(n,label,go){return '<button class="astat" '+(go?'data-at="'+go+'"':'')+'><b>'+esc(n)+'</b><span>'+esc(label)+'</span></button>'}
 function actHtml(a){if(!a)return '';var se=a.seats,cmp=function(x){var c=x[0],p=x[1];if(c==null)return '<b>-</b>';var d=p==null?'':c-p;return '<b>'+c+'</b>'+(p==null?'':'<span class="meta"> (지난달 '+p+', '+(d>0?'+'+d:d===0?'같음':d)+')</span>')};
   var bar=function(n,lbl,col){var pc=se.all?Math.round(n/se.all*100):0;return '<div style="margin:8px 0"><div class="arow"><span>'+lbl+'</span><b style="margin-left:auto">'+n+'명</b></div><div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px"><div style="height:100%;width:'+pc+'%;background:'+col+'"></div></div></div>'};
@@ -855,18 +883,18 @@ var RF={news:[['date','날짜','2026-03-05'],['kind','종류','공지'],['title'
   meet:[['date','대회 날짜','2026-03-05'],['title','안건 이름'],['desc','설명',0,1],['issue','연결 안건 번호','A3'],['poll','카톡 의견 투표 안내 문구',0,1],['pollResult','카톡 의견 투표 결과','찬성 12, 반대 5'],['result','대회 결과·다르게 투표한 이유',0,1]]};
 function admRows(){var l=AD.r||[],sub=AD.sub;if(AD.row!==undefined&&AD.row!==null){var r=AD.row===0?{row:0,show:'공개'}:l.filter(function(x){return x.row===AD.row})[0];if(r)return admRowOne(sub,r)}
   aB('<div class="pills apills" style="margin-top:4px"><button data-sub="news" aria-pressed="'+(sub==='news')+'">소식</button><button data-sub="event" aria-pressed="'+(sub==='event')+'">일정</button></div><button class="btn soft" data-row="0" style="margin:16px 0;min-height:48px">+ 새 '+(sub==='news'?'소식':'일정')+' 쓰기</button>'+
-   (l.length?l.map(function(r){return '<button class="acard" data-row="'+r.row+'"><div class="arow">'+chip(r.show||'공개',r.show==='확인 대기'?'new':'ok')+(r.pin==='예'?chip('맨 위',''):'')+'<span class="meta" style="margin-left:auto">'+esc(r.date)+'</span></div><div class="at">'+esc(r.title)+'</div>'+(r.src?'<div class="meta">'+esc(r.src)+'</div>':'')+'</button>'}).join(''):'<p class="meta">아직 없어요</p>'))}
-function admRowOne(tab,r){aB('<button class="aback" data-back="rows">← 목록</button>'+RF[tab].map(function(f){return fld(f[1],'rf_'+f[0],r[f[0]]||'',{ph:f[2]||'',area:!!f[3]})}).join('')+
+   (l.length?l.map(function(r){return '<button class="acard" data-row="'+r.row+'"><div class="arow">'+chip(r.show||'공개',r.show==='확인 대기'?'new':'ok')+(r.pin==='예'?chip('맨 위',''):'')+'<span class="meta" style="margin-left:auto">'+esc(korD(r.date,1)||r.date)+'</span></div><div class="at">'+esc(r.title)+'</div>'+(r.src?'<div class="meta">'+esc(r.src)+'</div>':'')+'</button>'}).join(''):'<p class="meta">아직 없어요</p>'))}
+function admRowOne(tab,r){aB('<button class="aback" data-back="rows">← 목록</button>'+RF[tab].map(function(f){return DATE_F[f[0]]?fldD(f[1],'rf_'+f[0],r[f[0]]||'',{req:tab==='event'&&f[0]==='date'}):fld(f[1],'rf_'+f[0],r[f[0]]||'',{ph:f[2]||'',area:!!f[3]})}).join('')+
   (tab==='news'?'<label class="check"><input type="checkbox" id="rf_pin" '+(r.pin==='예'?'checked':'')+'> 앱 맨 위에 고정</label>':'')+'<label class="field">공개 여부</label>'+pillsH('rshow',['공개','확인 대기'],r.show||'공개')+
   '<button class="btn" data-act="rowSave" style="margin-top:20px">저장하기</button>'+(r.row?'<button class="btn gray" data-act="rowDel" style="margin-top:8px;color:var(--red)">지우기</button>':'')+'<div style="height:60px"></div>')}
 function admMeet(){var l=AD.m||[];if(AD.mrow!==undefined&&AD.mrow!==null){var r=AD.mrow===0?{row:0}:l.filter(function(x){return x.row===AD.mrow})[0];if(r)return admMeetOne(r)}
-  aB('<button class="btn soft" data-mrow="0" style="margin:8px 0 16px;min-height:48px">+ 대의원대회 기록 쓰기</button>'+(l.length?l.map(function(r){return '<button class="acard" data-mrow="'+r.row+'"><div class="arow"><b>'+esc(r.id)+'</b><span class="meta" style="margin-left:auto">'+esc(r.date)+'</span></div><div class="at">'+esc(r.title)+'</div><div class="meta">'+esc((r.major?'과반 '+r.major:'의견 투표 전')+(r.myVote?' · 대의원 '+r.myVote:''))+'</div></button>'}).join(''):'<p class="meta">아직 기록이 없어요</p>'))}
-function admMeetOne(r){aB('<button class="aback" data-back="meet">← 목록</button>'+RF.meet.map(function(f){return fld(f[1],'mf_'+f[0],r[f[0]]||'',{ph:f[2]||'',area:!!f[3]})}).join('')+
+  aB('<button class="btn soft" data-mrow="0" style="margin:8px 0 16px;min-height:48px">+ 대의원대회 기록 쓰기</button>'+(l.length?l.map(function(r){return '<button class="acard" data-mrow="'+r.row+'"><div class="arow"><b>'+esc(r.id)+'</b><span class="meta" style="margin-left:auto">'+esc(korD(r.date,1)||r.date)+'</span></div><div class="at">'+esc(r.title)+'</div><div class="meta">'+esc((r.major?'과반 '+r.major:'의견 투표 전')+(r.myVote?' · 대의원 '+r.myVote:''))+'</div></button>'}).join(''):'<p class="meta">아직 기록이 없어요</p>'))}
+function admMeetOne(r){aB('<button class="aback" data-back="meet">← 목록</button>'+RF.meet.map(function(f){return DATE_F[f[0]]?fldD(f[1],'mf_'+f[0],r[f[0]]||''):fld(f[1],'mf_'+f[0],r[f[0]]||'',{ph:f[2]||'',area:!!f[3]})}).join('')+
   '<label class="field">과반 의견</label>'+pillsH('mmajor',VOTES,r.major||'')+'<label class="field">대의원 실제 투표</label>'+pillsH('mvote',VOTES,r.myVote||'')+
   '<button class="btn" data-act="meetSave" style="margin-top:20px">저장하기</button>'+(r.row?'<button class="btn gray" data-act="meetDel" style="margin-top:8px;color:var(--red)">지우기</button>':'')+'<div style="height:60px"></div>')}
 function admPhoto(){var d=AD.draft;if(!d)return aB('<p class="sub">게시판 공지를 찍어 올리면 Gemini가 소식·일정 초안을 만들어요. 확인을 누르기 전에는 앱에 올라가지 않아요.</p><label class="btn" style="margin-top:20px;cursor:pointer">사진 고르기·찍기<input type="file" id="phIn" accept="image/*,application/pdf" style="display:none"></label><p class="meta" style="margin-top:12px">무료 한도 안에서만 읽어요 (하루 40장까지). 사람 이름·전화번호는 옮기지 않아요.</p><p class="meta" id="phMsg" role="status" style="margin-top:12px"></p>');
   aB('<p class="sub">읽은 내용이에요. 고칠 건 고치고, 올릴 것만 체크한 뒤 확인을 눌러 주세요.</p>'+(d.notices.length?'<h3 class="ah">소식 '+d.notices.length+'개</h3>':'')+d.notices.map(function(n,i){return '<div class="acard"><label class="check" style="margin-top:0"><input type="checkbox" data-dn="'+i+'" checked> 올리기</label>'+fld('제목','dn_t'+i,n.title,{max:100})+fld('내용','dn_b'+i,n.body,{area:true,h:90})+'</div>'}).join('')+
-   (d.events.length?'<h3 class="ah">일정 '+d.events.length+'개</h3>':'')+d.events.map(function(e,i){return '<div class="acard"><label class="check" style="margin-top:0"><input type="checkbox" data-de="'+i+'" '+(e.date?'checked':'')+'> 올리기</label>'+fld('일정 이름','de_t'+i,e.title,{max:100})+fld('날짜'+(e.date?'':' (못 읽었어요: '+(e.raw||'?')+')'),'de_d'+i,e.date,{ph:'2026-03-05'})+fld('메모','de_n'+i,e.note)+'</div>'}).join('')+
+   (d.events.length?'<h3 class="ah">일정 '+d.events.length+'개</h3>':'')+d.events.map(function(e,i){return '<div class="acard"><label class="check" style="margin-top:0"><input type="checkbox" data-de="'+i+'" '+(e.date?'checked':'')+'> 올리기</label>'+fld('일정 이름','de_t'+i,e.title,{max:100})+fldD('날짜'+(e.date?'':' (못 읽었어요: '+(e.raw||'?')+')'),'de_d'+i,e.date,{req:true})+fld('메모','de_n'+i,e.note)+'</div>'}).join('')+
    (!d.notices.length&&!d.events.length?'<p class="meta" style="margin:20px 0">공지나 일정을 찾지 못했어요.</p>':'')+'<button class="btn" data-act="photoAdd" style="margin-top:20px">확인하고 올리기</button><button class="btn gray" data-act="photoReset" style="margin-top:8px">다시 찍기</button><div style="height:60px"></div>')}
 function shrink(file){return new Promise(function(res,rej){if(file.type==='application/pdf'||!/^image\/(jpeg|png|webp)$/.test(file.type)){if(file.size>5e6)return rej(new Error('파일이 너무 커요 (5MB까지)'));var fr=new FileReader();fr.onload=function(){res({mime:file.type||'image/jpeg',data:String(fr.result).split(',')[1]})};fr.onerror=function(){rej(new Error('파일을 읽지 못했어요'))};return fr.readAsDataURL(file)}
   var img=new Image(),u=URL.createObjectURL(file);img.onload=function(){var k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res({mime:'image/jpeg',data:c.toDataURL('image/jpeg',.85).split(',')[1]})};img.onerror=function(){rej(new Error('사진을 열지 못했어요'))};img.src=u})}
@@ -875,8 +903,8 @@ function admChange(e){if(e.target.id!=='phIn'||!e.target.files||!e.target.files[
 function busy(b,on,t){if(!b)return;if(on){b.dataset.t=b.textContent;b.disabled=true;b.textContent=t||'저장하는 중'}else{b.disabled=false;b.textContent=b.dataset.t||b.textContent}}
 function admDo(b,action,payload,msg,after){busy(b,true);return admApi(action,payload,action==='noticeRead').then(function(r){busy(b,false);toast(typeof msg==='function'?msg(r):msg);if(after)after(r);else admDraw();return r},function(e){busy(b,false);admErr(e)})}
 function admClick(e){var t=e.target;
-  if(t.id==='admX')return admOut();
-  var at=t.closest('[data-at]');if(at){AD.tab=at.dataset.at;AD.gid=AD.iid=AD.row=AD.mrow=null;return admOpen()}
+  if(t.id==='admX')return AD.mode==='sheet'?admSheetClose():admOut();
+  var at=t.closest('[data-at]');if(at){var jt={griev:'talk',issue:'issues',comment:'issues',news:'cal'}[at.dataset.at];if(jt)return go(jt);AD.tab=at.dataset.at;AD.gid=AD.iid=AD.row=AD.mrow=null;return admOpen()}
   var pb=t.closest('[data-pills] [data-pv]');if(pb){[].forEach.call(pb.parentNode.children,function(x){x.setAttribute('aria-pressed',x===pb&&!(pb.parentNode.dataset.pills.charAt(0)==='m'&&pb.getAttribute('aria-pressed')==='true'))});return}
   var bk=t.closest('[data-back]');if(bk){AD.gid=AD.iid=AD.row=AD.mrow=null;return admDraw()}
   var x;if((x=t.closest('[data-gid]'))){AD.gid=x.dataset.gid;$('#adm').scrollTop=0;return admGriev()}
@@ -887,31 +915,35 @@ function admClick(e){var t=e.target;
   if((x=t.closest('[data-row]'))){AD.row=Number(x.dataset.row);$('#adm').scrollTop=0;return admRows()}
   if((x=t.closest('[data-mrow]'))){AD.mrow=Number(x.dataset.mrow);$('#adm').scrollTop=0;return admMeet()}
   var b=t.closest('[data-act]');if(!b)return;var a=b.dataset.act,id=b.dataset.id;
+  if(a==='codeShow'){var ce=$('#acode');ce.textContent=ce.dataset.on?'••••• ••••• ••••• •••••':String(AD.code||'').replace(/(.{5})(?=.)/g,'$1 ');ce.dataset.on=ce.dataset.on?'':'1';return}
+  if(a==='codeCopy')return copy(String(AD.code||''));
+  if(a==='admRegen')return admDo(b,'admRegen',{},'새 대의원 코드를 만들었어요',function(c){admNewCode(c)});
   if(a==='grievSave')return admDo(b,'grievSave',{num:AD.gid,stage:pv('gstage'),reply:v$('gReply'),link:v$('gLink'),memo:v$('gMemo')},'저장했어요. 보낸 사람 앱에 보여요');
-  if(a==='grievToIssue')return ask({title:'공개 안건으로 올릴까요?',body:'다시 쓴 제목과 내용만 모두에게 보여요. 원문은 그대로 비공개예요.',yes:'올리기',safe:true}).then(function(ok){if(ok)admDo(b,'grievToIssue',{num:AD.gid,cat:pv('tcat'),title:v$('tTitle'),body:v$('tBody'),state:pv('tstate')},function(n){return n+' 안건으로 올렸어요'})});
+  if(a==='grievToIssue')return ok1({title:'공개 안건으로 올릴까요?',body:'다시 쓴 제목과 내용만 모두에게 보여요. 원문은 그대로 비공개예요.',yes:'올리기',safe:true}).then(function(ok){if(ok)admDo(b,'grievToIssue',{num:AD.gid,cat:pv('tcat'),title:v$('tTitle'),body:v$('tBody'),state:pv('tstate')},function(n){return n+' 안건으로 올렸어요'})});
   if(a==='issueSave')return admDo(b,'issueSave',{id:AD.iid,cat:pv('icat'),title:v$('iTitle'),body:v$('iBody'),state:pv('istate')},'저장했어요',function(){AD.iid=null;admDraw()});
   if(a==='issueStage')return admDo(b,'issueStage',{id:AD.iid,stage:pv('istage'),note:v$('iNote')},'단계를 기록했어요');
-  if(a==='issueMerge')return ask({title:AD.iid+'를 '+(v$('iInto')||'?').toUpperCase()+'에 합칠까요?',body:AD.iid+'는 비공개가 되고 공감 수가 합쳐져요.',yes:'합치기'}).then(function(ok){if(ok)admDo(b,'issueMerge',{id:AD.iid,into:v$('iInto')},'합쳤어요',function(){AD.iid=null;admDraw()})});
+  if(a==='issueMerge')return ok1({title:AD.iid+'를 '+(v$('iInto')||'?').toUpperCase()+'에 합칠까요?',body:AD.iid+'는 비공개가 되고 공감 수가 합쳐져요.',yes:'합치기'}).then(function(ok){if(ok)admDo(b,'issueMerge',{id:AD.iid,into:v$('iInto')},'합쳤어요',function(){AD.iid=null;admDraw()})});
   if(a==='cHide')return admDo(b,'commentShow',{id:id,show:false},'숨겼어요. 앱에서 내려갔어요');
   if(a==='cShow')return admDo(b,'commentShow',{id:id,show:true},'다시 보이게 했어요 (신고 수는 0으로)');
-  if(a==='cBlock'||a==='block'){var num=a==='block'?v$('bNum').toUpperCase():id;if(!num)return toast('글 번호를 적어 주세요');return ask({title:num+'를 쓴 자리를 차단할까요?',body:'그 휴대폰은 글·댓글·공감·신고를 할 수 없어요. 누구인지는 대의원도 몰라요. 나중에 풀 수 있어요.',yes:'차단하기'}).then(function(ok){if(ok)admDo(b,'block',{num:num},function(r){return r.msg})})}
+  if(a==='cBlock'||a==='block'){var num=a==='block'?v$('bNum').toUpperCase():id;if(!num)return toast('글 번호를 적어 주세요');return ok1({title:num+'를 쓴 자리를 차단할까요?',body:'그 휴대폰은 글·댓글·공감·신고를 할 수 없어요. 누구인지는 대의원도 몰라요. 나중에 풀 수 있어요.',yes:'차단하기'}).then(function(ok){if(ok)admDo(b,'block',{num:num},function(r){return r.msg})})}
   if(a==='unblock')return admDo(b,'unblock',{num:id},function(r){return r.msg});
-  if(a==='gateChange'){var c=v$('gNew').toUpperCase();if(c.length<4)return toast('새 입장 코드를 4자 이상 적어 주세요');return ask({title:'입장 코드를 '+c+'로 바꿀까요?',body:'모든 자리가 비워지고 모두 새 코드로 다시 들어와야 해요. 되돌리려면 다시 바꿔야 해요. 바꾼 뒤 카톡방에 새 코드를 공지해 주세요.',yes:'바꾸기'}).then(function(ok){if(ok)admDo(b,'gateChange',{code:c},function(r){copy('['+DIST+' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 '+r+' 를 넣어 주세요.');return '바꿨어요. 카톡 공지 문구를 복사했어요'})})}
-  if(a==='seatsIdle'){var sd=parseInt(pv('sdays'),10)||90,lim=Date.parse(TODAY)-sd*864e5,k=(AD.sl||[]).filter(function(x){return !x.last||Date.parse(x.last)<lim}).length;if(!k)return toast(sd+'일 넘게 안 쓴 자리가 없어요');return ask({title:sd+'일 넘게 안 쓴 자리 '+k+'개를 비울까요?',body:'비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 다시 들어와요. 내 자리 코드가 있으면 같은 코드로 돌아와요.',yes:'비우기'}).then(function(ok){if(ok)admDo(b,'seatsIdle',{days:sd},function(n){return n+'자리를 비웠어요'},function(){admDraw()})})}
-  if(a==='seatAuto'){var sa=pv('sauto'),dd=sa==='끔'?0:parseInt(sa,10);return ask({title:'자동 넘겨주기를 '+(dd?dd+'일':'끔')+'로 할까요?',body:dd?'자리가 꽉 찼을 때 '+dd+'일 넘게 안 쓴 자리를 새 휴대폰에 넘겨줘요.':'자리가 꽉 차면 대의원이 직접 자리를 비울 때까지 새 휴대폰은 들어오지 못해요.',yes:'저장',safe:true}).then(function(ok){if(ok)admDo(b,'seatAuto',{days:dd},function(d){return '자동 넘겨주기: '+(d?d+'일':'끔')})})}
-  if(a==='seatsAll')return ask({title:'자리를 모두 비울까요?',body:'모두가 다음에 앱을 열 때 다시 자리를 잡아요. 먼저 연 순서대로 인원수만큼 들어와요. 되돌릴 수 없어요.',yes:'모두 비우기'}).then(function(ok){if(ok)admDo(b,'seatsAll',{},function(n){return n+'자리를 비웠어요'})});
+  if(a==='gateChange'){var c=v$('gNew').toUpperCase();if(c.length<4)return toast('새 입장 코드를 4자 이상 적어 주세요');return ok1({title:'입장 코드를 '+c+'로 바꿀까요?',body:'모든 자리가 비워지고 모두 새 코드로 다시 들어와야 해요. 되돌리려면 다시 바꿔야 해요. 바꾼 뒤 카톡방에 새 코드를 공지해 주세요.',yes:'바꾸기'}).then(function(ok){if(ok)admDo(b,'gateChange',{code:c},function(r){copy('['+DIST+' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 '+r+' 를 넣어 주세요.');return '바꿨어요. 카톡 공지 문구를 복사했어요'})})}
+  if(a==='seatsIdle'){var sd=parseInt(pv('sdays'),10)||90,lim=Date.parse(TODAY)-sd*864e5,k=(AD.sl||[]).filter(function(x){return !x.last||Date.parse(x.last)<lim}).length;if(!k)return toast(sd+'일 넘게 안 쓴 자리가 없어요');return ok1({title:sd+'일 넘게 안 쓴 자리 '+k+'개를 비울까요?',body:'비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 다시 들어와요. 내 자리 코드가 있으면 같은 코드로 돌아와요.',yes:'비우기'}).then(function(ok){if(ok)admDo(b,'seatsIdle',{days:sd},function(n){return n+'자리를 비웠어요'},function(){admDraw()})})}
+  if(a==='seatAuto'){var sa=pv('sauto'),dd=sa==='끔'?0:parseInt(sa,10);return ok1({title:'자동 넘겨주기를 '+(dd?dd+'일':'끔')+'로 할까요?',body:dd?'자리가 꽉 찼을 때 '+dd+'일 넘게 안 쓴 자리를 새 휴대폰에 넘겨줘요.':'자리가 꽉 차면 대의원이 직접 자리를 비울 때까지 새 휴대폰은 들어오지 못해요.',yes:'저장',safe:true}).then(function(ok){if(ok)admDo(b,'seatAuto',{days:dd},function(d){return '자동 넘겨주기: '+(d?d+'일':'끔')})})}
+  if(a==='seatsAll')return ok1({title:'자리를 모두 비울까요?',body:'모두가 다음에 앱을 열 때 다시 자리를 잡아요. 먼저 연 순서대로 인원수만큼 들어와요. 되돌릴 수 없어요.',yes:'모두 비우기'}).then(function(ok){if(ok)admDo(b,'seatsAll',{},function(n){return n+'자리를 비웠어요'})});
   if(a==='rowSave'||a==='rowDel'){var r=AD.row?(AD.r||[]).filter(function(x){return x.row===AD.row})[0]:null,v={};RF[AD.sub].forEach(function(f){v[f[0]]=v$('rf_'+f[0])});v.show=pv('rshow');v.pin=$('#rf_pin')&&$('#rf_pin').checked?'예':'';
+    if(a==='rowSave'&&AD.sub==='event'){var sd0=isoD(v.date),ed0=isoD(v.end);if(!sd0&&!v.date)return toast('시작일을 골라 주세요');if(sd0&&ed0&&ed0<sd0)return toast('끝나는 날이 시작일보다 앞이에요')}
     if(a==='rowSave')return admDo(b,'rowSave',{tab:AD.sub,row:AD.row||0,check:r?r.check:'',v:v},'저장했어요',function(){AD.row=null;admDraw()});
-    return ask({title:'이 '+(AD.sub==='news'?'소식':'일정')+'을 지울까요?',body:'시트에서도 지워지고 되돌릴 수 없어요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'rowDel',{tab:AD.sub,row:AD.row,check:r.check},'지웠어요',function(){AD.row=null;admDraw()})})}
+    return ok1({title:'이 '+(AD.sub==='news'?'소식':'일정')+'을 지울까요?',body:'시트에서도 지워지고 되돌릴 수 없어요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'rowDel',{tab:AD.sub,row:AD.row,check:r.check},'지웠어요',function(){AD.row=null;admDraw()})})}
   if(a==='meetSave'||a==='meetDel'){var m=AD.mrow?(AD.m||[]).filter(function(x){return x.row===AD.mrow})[0]:null,mv={id:m?m.id:'',major:pv('mmajor'),myVote:pv('mvote')};RF.meet.forEach(function(f){mv[f[0]]=v$('mf_'+f[0])});
     if(a==='meetSave')return admDo(b,'rowSave',{tab:'meet',row:AD.mrow||0,check:m?m.check:'',v:mv},'저장했어요',function(){AD.mrow=null;admDraw()});
-    return ask({title:'이 대회 기록을 지울까요?',body:'시트에서도 지워지고 되돌릴 수 없어요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'rowDel',{tab:'meet',row:AD.mrow,check:m.check},'지웠어요',function(){AD.mrow=null;admDraw()})})}
+    return ok1({title:'이 대회 기록을 지울까요?',body:'시트에서도 지워지고 되돌릴 수 없어요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'rowDel',{tab:'meet',row:AD.mrow,check:m.check},'지웠어요',function(){AD.mrow=null;admDraw()})})}
   if(a==='photoReset'){AD.draft=null;return admPhoto()}
   if(a==='photoAdd'){var d=AD.draft,ns=[],es=[];d.notices.forEach(function(n,i){var c=document.querySelector('[data-dn="'+i+'"]');if(c&&c.checked)ns.push({title:v$('dn_t'+i),body:v$('dn_b'+i),category:n.category})});
     d.events.forEach(function(x,i){var c=document.querySelector('[data-de="'+i+'"]');if(c&&c.checked)es.push({title:v$('de_t'+i),date:v$('de_d'+i),note:v$('de_n'+i)})});
-    if(es.some(function(x){return !/^\d{4}-\d{2}-\d{2}$/.test(x.date)}))return toast('일정 날짜를 2026-03-05 처럼 적어 주세요');if(!ns.length&&!es.length)return toast('올릴 것을 하나 이상 체크해 주세요');
-    return admDo(b,'noticeAdd',{notices:ns,events:es},function(r){return '소식 '+r.notices+'개, 일정 '+r.events+'개를 올렸어요'},function(){AD.draft=null;AD.tab='news';admOpen()})}
-  if(a==='testClear')return ask({title:'테스트 기록을 모두 지울까요?',body:'[테스트] 표시가 붙은 줄만 지워요. 진짜 글은 그대로예요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'testClear',{},function(r){return '테스트 기록 '+r.total+'줄을 지웠어요'})})}
+    if(es.some(function(x){return !isoD(x.date)}))return toast('일정 날짜를 달력에서 골라 주세요');if(!ns.length&&!es.length)return toast('올릴 것을 하나 이상 체크해 주세요');
+    return admDo(b,'noticeAdd',{notices:ns,events:es},function(r){return '소식 '+r.notices+'개, 일정 '+r.events+'개를 올렸어요'},function(){AD.draft=null;admLoad().then(function(){go('cal')})})}
+  if(a==='testClear')return ok1({title:'테스트 기록을 모두 지울까요?',body:'[테스트] 표시가 붙은 줄만 지워요. 진짜 글은 그대로예요.',yes:'지우기'}).then(function(ok){if(ok)admDo(b,'testClear',{},function(r){return '테스트 기록 '+r.total+'줄을 지웠어요'})})}
 
 var RF_SVG='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>';
 
@@ -940,11 +972,150 @@ function modeSwap(test){var want=test?'t':'n',cur=ls.get('mode8','n');if(cur===w
   mine=ls.get(want==='t'?'mineT8':'mineN8',[]);liked=ls.get(want==='t'?'likedT8':'likedN8',[]);ls.set('mine8',mine);ls.set('liked8',liked);ls.set('mode8',want)}
 /* 입장 화면으로 나가기: 입장 상태·테스트 모드·대의원 로그인만 지워요. 내 자리 코드와 보낸 글 기록은 남아요 */
 function leaveApp(){ask({title:'입장 화면으로 나갈까요?',body:'내 자리 코드와 보낸 글 기록은 이 폰에 남아요. 같은 입장 코드를 다시 넣으면 원래 자리로 돌아와요.',yes:'나가기',safe:true}).then(function(ok){if(!ok)return;
-  var t=admTok();if(t)admPost('admin',[t,'logout',{}]).then(null,function(){});ls.set('adm8',null);var w=$('#adm');if(w)w.remove();document.body.style.overflow='';
+  var t=admTok();if(t)admPost('admin',[t,'logout',{}]).then(null,function(){});ls.set('adm8',null);admExitUi();
   var pg=$('#page');if(pg&&!pg.hidden){pg.hidden=true;openId=null}
   GATE='';try{localStorage.setItem('gate8',JSON.stringify(''))}catch(e){}ls.set('data8',null);testBar(false);document.documentElement.classList.remove('stale');LAST_LOAD=0;
   go('home');window.scrollTo(0,0);showGate(false)})}
 $('#leaveGo').addEventListener('click',leaveApp);
+
+
+/* ===== 날짜 칸: 누르면 달력이 떠요 (input type=date). 예전에 글자로 적은 날짜도 읽어요 ===== */
+var DATE_F={date:1,end:1},WD='일월화수목금토';
+function isoD(v){var t=String(v||'').trim().replace(/\s+/g,' '),x,y,m,d;
+  if((x=/^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?(?:\s*\(?[월화수목금토일]\)?)?\.?$/.exec(t))){y=+x[1];m=+x[2];d=+x[3]}
+  else if((x=/^(\d{1,2})\s*[./월]\s*(\d{1,2})\s*일?(?:\s*\(?[월화수목금토일]\)?)?$/.exec(t))){y=+String(TODAY).slice(0,4)||new Date().getFullYear();m=+x[1];d=+x[2]}else return '';
+  var dt=new Date(Date.UTC(y,m-1,d));if(m<1||m>12||dt.getUTCMonth()!==m-1||dt.getUTCDate()!==d||y<2000||y>2100)return '';
+  return y+'-'+(m<10?'0':'')+m+'-'+(d<10?'0':'')+d}
+function korD(v,short){var i=isoD(v);if(!i)return '';var p=i.split('-').map(Number),w=WD.charAt(new Date(Date.UTC(p[0],p[1]-1,p[2])).getUTCDay());return (short&&String(TODAY).slice(0,4)===String(p[0])?'':p[0]+'년 ')+p[1]+'월 '+p[2]+'일 ('+w+')'}
+function dNote(id){var e=document.getElementById(id),n=document.getElementById(id+'_k');if(!e||!n)return;var v=e.value,old=e.dataset.old||'';
+  if(!v){n.textContent=old?'예전에 글자로 적은 값: '+old+' · 그대로 두면 바뀌지 않아요':(e.dataset.req?'날짜를 골라 주세요':'비어 있어요');n.style.color=e.dataset.req&&!old?'var(--red)':'';return}
+  var past=v<String(TODAY);n.textContent=korD(v)+(past?' · 지난 날짜예요':'');n.style.color=past?'#8a5a00':''}
+function fldD(label,id,val,o){o=o||{};var i=isoD(val),raw=String(val||'').trim();
+  return '<label class="field" for="'+id+'">'+esc(label)+'</label><input class="in din" type="date" id="'+id+'" value="'+esc(i)+'"'+(!i&&raw?' data-old="'+esc(raw)+'"':'')+(o.req?' data-req="1"':'')+' min="2000-01-01" max="2100-12-31"><p class="meta" id="'+id+'_k" style="margin-top:6px"></p>'}
+function dAll(){[].forEach.call(document.querySelectorAll('input.din'),function(e){dNote(e.id)})}
+document.addEventListener('input',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('din')){delete e.target.dataset.old;dNote(e.target.id)}});
+document.addEventListener('change',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('din'))dNote(e.target.id)});
+
+
+/* ===== 대의원 모드 = 조합원과 같은 화면 + 대의원 전용 표시(호박색·방패·점선)만 더 붙임 =====
+   대의원 전용 요소는 ADM일 때만 그려요 (조합원 모드 DOM에는 아예 없음). 숨긴 내용은 서버가 대의원 세션에만 보내요. */
+var ADM=false;
+I.shield='<svg class="shd" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>';
+function ak(act,label,attrs){return '<button type="button" class="ak" data-ak="'+act+'"'+(attrs||'')+'>'+I.shield+'<span>'+esc(label)+'</span></button>'}
+function hidTag(t){return '<span class="hidtag">'+I.shield+esc(t||'숨김 · 조합원에게 안 보임')+'</span>'}
+function did(v){return ' data-id="'+esc(v)+'"'}
+function admLoad(){return admApi('appData').then(function(r){D=r.d;AD.g=r.g||[];AD.rn=r.news||[];AD.re=r.event||[];LAST_LOAD=Date.now();document.documentElement.classList.remove('stale');if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];
+  drawAll();if(view==='talk')drawTalk();if(openId&&!$('#page').hidden){if(issueById(openId))refreshPage();else{closePage();toast('지웠거나 없는 안건이에요')}}})}
+function admEnter(){ADM=true;document.documentElement.classList.add('admmode');testBar(false);
+  ['#gate','#seatPg','#admLog'].forEach(function(s){var x=$(s);if(x)x.remove()});
+  if(!$('#admBand')){var b=document.createElement('div');b.id='admBand';b.className='admx';b.setAttribute('role','status');b.innerHTML=I.shield+'<b>대의원 모드</b><span class="bsub">자리 안 씀 · 호박색 표시는 대의원에게만 보여요</span><button id="admBandX">나가기</button>';document.body.appendChild(b);b.querySelector('#admBandX').addEventListener('click',admOut)}
+  if(!$('#v-adm')){var sc=document.createElement('section');sc.id='v-adm';sc.className='admx';sc.hidden=true;document.querySelector('main').appendChild(sc)}
+  var nw=document.querySelector('nav.tab .wrap');if(nw&&!nw.querySelector('[data-go="adm"]')){var nb=document.createElement('button');nb.dataset.go='adm';nb.className='admx admtab';nb.innerHTML=I.shield+'관리';nw.appendChild(nb)}
+  return admLoad().then(function(){go(view&&view!=='adm'?view:'home')},function(e){admErr(e)})}
+function admExitUi(){var was=ADM;ADM=false;AD.mode=null;document.documentElement.classList.remove('admmode');[].forEach.call(document.querySelectorAll('.admx,#adm'),function(x){x.remove()});document.body.style.overflow='';
+  if(!was)return;if(!$('#page').hidden)closePage();$('#pageBody').innerHTML='';$('#pageTool').innerHTML='';openId=null;if(view==='adm')view='home';
+  if(!showCached()){D={today:TODAY,issues:[],meets:[],events:[],news:[],report:null};drawAll()}go(view)}
+function admSheet(fn){var o=$('#adm');if(o)o.remove();var w=document.createElement('div');w.id='adm';w.className='adm sheet admx';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.addEventListener('click',admClick);w.addEventListener('change',admChange);
+  w.innerHTML='<header class="admH"><div class="admT">'+I.shield+'<b style="margin-left:6px">대의원 · 고치기</b><button id="admX" style="margin-left:auto;color:var(--am);font-weight:700;min-height:44px;padding:0 4px">닫기</button></div></header><div class="admB" id="admB"></div>';
+  document.body.appendChild(w);document.body.style.overflow='hidden';AD.mode='sheet';fn()}
+function admSheetClose(){var w=$('#adm.sheet');if(w)w.remove();AD.mode=null;document.body.style.overflow=$('#page').hidden?'':'hidden'}
+function admCodeV(c){AD.code=c;aB('<h3 class="ah">대의원 코드</h3><p class="meta">대의원 모드로 들어올 때 쓰는 20자 코드예요. 남에게 보이지 않게 조심하세요. 바꾸려면 시트 「설정」 B12 칸을 지우거나 고치면 새 코드가 만들어지고, 모두 다시 들어와야 해요.</p><div class="acard" style="text-align:center"><b id="acode" style="font-size:19px;letter-spacing:.06em">••••• ••••• ••••• •••••</b></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn soft" data-act="codeShow">보기 / 가리기</button><button class="btn soft" data-act="codeCopy">복사</button></div><button class="btn gray" data-act="admRegen" style="margin-top:16px;color:var(--red)">대의원 코드 새로 만들기</button><p class="meta" style="margin-top:8px">코드가 새어 나갔거나 휴대폰을 잃어버렸을 때 써요.</p>')}
+/* 받은 고충: 말하기 탭 위에 (조합원 말하기 화면은 그대로, 보내기만 꺼짐) */
+function gCard(g){return '<div class="acard admcard'+(g.hid?' hidx':'')+'"><div class="arow"><b>'+esc(g.num)+'</b>'+chip(g.stage,g.stage==='답변 완료'?'ok':g.stage==='접수'?'new':'')+tbadge(g)+(g.hid?hidTag('숨김'):'')+'<span class="meta" style="margin-left:auto">'+esc(g.week)+' 주</span></div><div class="at">'+esc(g.title)+'</div><div class="meta">'+esc(g.kind+(g.cat&&g.cat!=='-'?' · '+g.cat:''))+(g.reply?' · 답변 있음':'')+(g.link?' · '+esc(g.link):'')+'</div>'+
+  '<div class="abar">'+ak('gOpen','단계·답변·안건으로',did(g.num))+ak(g.hid?'gShow':'gHide',g.hid?'숨김 풀기':'숨기기',did(g.num))+ak('gDel','지우기',did(g.num))+'</div></div>'}
+function admTalkDeco(){var v=$('#v-talk');if(!v||!ADM)return;var o=v.querySelector('.admTalk');if(o)o.remove();var l=AD.g||[],d=document.createElement('div');d.className='admTalk admx';
+  d.innerHTML='<div class="sect admsect"><h2>'+I.shield+'받은 고충·바라는 점 '+l.length+'</h2></div><div class="pad">'+(l.length?l.map(gCard).join(''):'<p class="meta">받은 글이 없어요</p>')+'<p style="margin:12px 0 4px">'+hidTag('아래는 조합원이 보는 말하기 화면이에요 · 대의원 모드에서는 보내기 꺼짐')+'</p></div><div class="band"></div>';v.insertBefore(d,v.firstChild)}
+var _dt=drawTalk;drawTalk=function(){_dt();if(ADM)admTalkDeco()};
+/* 안건 목록 줄: 상태 표시만 */
+var _ir=issueRow;issueRow=function(i){var h=_ir(i);if(!ADM)return h;var st=i.state||'공개',rep=i.comments.filter(function(c){return c.rep>0&&!c.hid}).length,hc=i.comments.filter(function(c){return c.hid}).length,tg='';
+  if(st==='검토 대기')tg+=hidTag('승인 대기 · 조합원에게 안 보임');else if(st!=='공개')tg+=hidTag('숨김 · 조합원에게 안 보임');if(rep)tg+=hidTag('신고된 댓글 '+rep);if(hc)tg+=hidTag('숨긴 댓글 '+hc);
+  h=h.replace('<div class="tx">','<div class="tx">'+(tg?'<div class="tags">'+tg+'</div>':''));return st!=='공개'?h.replace('<button class="li"','<button class="li hidx"'):h};
+function rowBar(kind,x){var nm=kind==='n'?'소식':'일정';return '<div class="abar">'+(x.pend?hidTag('확인 대기 · 조합원에게 안 보임'):'')+ak(kind+'Edit',x.pend?'고치기·공개':'고치기',' data-row="'+x.row+'"')+ak(kind+'Del','지우기',' data-row="'+x.row+'"')+'</div>'}
+var _nr=newsRow;newsRow=function(n,open){var h=_nr(n,open);if(!ADM||!n.row)return h;h=h.slice(0,-12)+rowBar('n',n)+'</div></div>';return n.pend?h.replace('<div class="li"','<div class="li hidx"'):h};
+var _er=evRow;evRow=function(e){var h=_er(e);if(!ADM||!e.row)return h;h=h.slice(0,-12)+rowBar('e',e)+'</div></div>';return e.pend?h.replace('<div class="li"','<div class="li hidx"'):h};
+function plusTo(listSel,act,label){var l=$(listSel),s=l&&l.previousElementSibling;if(!s||s.querySelector('[data-ak="'+act+'"]'))return;var b=document.createElement('span');b.className='admx';b.innerHTML=ak(act,label);var x=b.firstChild;x.classList.add('admx');s.appendChild(x)}
+var _dc=drawCal;drawCal=function(){_dc();if(!ADM)return;plusTo('#upList','eNew','+ 일정');plusTo('#nList','nNew','+ 소식')};
+var _di=drawIssues;drawIssues=function(){_di();if(!ADM)return;var l=$('#iList');if(l&&!$('#admINew')){var p=document.createElement('div');p.id='admINew';p.className='admx pad';p.style.margin='8px 0';p.innerHTML=ak('iNew','+ 대의원이 직접 안건 올리기');l.parentNode.insertBefore(p,l)}};
+/* 안건 상세: 같은 화면 + 대의원 줄 */
+var _ih=issueHtml;issueHtml=function(i){var h=_ih(i);if(!ADM)return h;var st=i.state||'공개',id=did(i.id);
+  var tag=st==='검토 대기'?hidTag('승인 대기 · 조합원에게 안 보임'):st!=='공개'?hidTag('숨김 · 조합원에게 안 보임'):'';
+  if(tag)h=h.replace('<div class="hello">','<div class="hello hidx">').replace('</p><h1 class="h1"','</p><p style="margin-top:6px">'+tag+'</p><h1 class="h1"');
+  var bar='<div class="pad admbar">'+(st==='검토 대기'?ak('iOk','승인 (공개)',id):'')+ak('iEdit','단계 바꾸기',id)+ak('iEdit','고치기·합치기',id)+(st==='공개'?ak('iHide','숨기기',id):st==='비공개'?ak('iShow','다시 보이기',id):'')+ak('iDel','지우기',id)+'</div>';
+  h=h.replace('<div class="band"></div>',bar+'<div class="band"></div>');
+  h=h.replace('placeholder="이름 없이 의견을 보태 주세요"','placeholder="대의원 이름으로 댓글 (조합원에게 「대의원」으로 보여요)"').replace(/<button class="btn gray" id="cmGo"[^>]*>댓글 남기기<\/button>/,'<button class="ak wide" id="cmGo">'+I.shield+'<span>대의원 이름으로 댓글 남기기</span></button>');
+  var c=h.indexOf('<div class="cta">');if(c>=0)h=h.slice(0,c)+'<div class="cta"><div class="wrap"><div class="ak wide" style="cursor:default">'+I.shield+'<span>대의원 모드 · 공감 '+i.likes+' (공감은 조합원만)</span></div></div></div>';
+  return h};
+var _op=openPage;openPage=function(t,h){_op(t,h);if(!ADM)return;var g=$('#pGo');if(g){g.className='ak wide';g.innerHTML=I.shield+'<span>대의원 이름으로 안건 올리기</span>'}};
+function issueObj(id){var i=issueById(id);if(!i)return null;return {id:i.id,cat:i.cat,title:i.title,body:i.body,state:i.state||'공개',stage:i.stage,src:i.src,date:i.date,likes:i.likes,history:(i.history||[]).map(function(x){return {d:x.date,s:x.stage,n:x.note}})}}
+function admRun(b,action,payload,msg){busy(b,true,'처리 중');return admApi(action,payload).then(function(r){busy(b,false);toast(typeof msg==='function'?msg(r):msg);return admLoad()},function(e){busy(b,false);admErr(e)})}
+function sureDel(what){return ok1({title:what+'을 지울까요?',body:'되돌릴 수 없어요. 내용은 지워지고, 시트에는 지운 표시와 기록만 남아요.',yes:'지우기'})}
+function admAk(b){var a=b.dataset.ak,id=b.dataset.id||'',row=Number(b.dataset.row||0),x;
+  if(a==='gOpen'){AD.gid=id;return admSheet(admGriev)}
+  if(a==='gHide'||a==='gShow')return admRun(b,'grievHide',{num:id,hide:a==='gHide'},a==='gHide'?'숨겼어요':'숨김을 풀었어요');
+  if(a==='gDel')return sureDel(id+' 글').then(function(ok){if(ok)admRun(b,'del',{kind:'griev',id:id},'지웠어요')});
+  if(a==='iNew'){AD.iid='';return admSheet(function(){admIssueOne({id:'',cat:'기타',title:'',body:'',state:'공개',history:[]})})}
+  if(a==='iEdit'){x=issueObj(id);if(!x)return;AD.iid=id;return admSheet(function(){admIssueOne(x)})}
+  if(a==='iOk'||a==='iShow')return admRun(b,'issueShow',{id:id,show:true},a==='iOk'?'승인했어요. 조합원에게 보여요':'다시 보이게 했어요');
+  if(a==='iHide')return admRun(b,'issueShow',{id:id,show:false},'숨겼어요. 조합원에게 안 보여요');
+  if(a==='iDel')return sureDel(id+' 안건').then(function(ok){if(ok)admRun(b,'del',{kind:'issue',id:id},'지웠어요')});
+  if(a==='cHide'||a==='cShow')return admRun(b,'commentShow',{id:id,show:a==='cShow'},a==='cHide'?'숨겼어요. 조합원에게 안 보여요':'숨김을 풀었어요 (신고 수는 0으로)');
+  if(a==='cDel')return sureDel('이 댓글').then(function(ok){if(ok)admRun(b,'del',{kind:'comment',id:id},'지웠어요')});
+  if(a==='cBlock')return ok1({title:id+'를 쓴 자리를 차단할까요?',body:'그 휴대폰은 글·댓글·공감·신고를 할 수 없어요. 누구인지는 대의원도 몰라요. 관리 탭에서 풀 수 있어요.',yes:'차단하기'}).then(function(ok){if(ok)admRun(b,'block',{num:id},function(r){return r.msg})});
+  var k=a.charAt(0),tab=k==='n'?'news':'event',list=k==='n'?AD.rn:AD.re;
+  if(/^[ne](New|Edit)$/.test(a)){AD.sub=tab;AD.r=list||[];AD.row=a.slice(1)==='New'?0:row;return admSheet(admRows)}
+  if(/^[ne]Del$/.test(a)){var r=(list||[]).filter(function(z){return z.row===row})[0];if(!r)return toast('다시 불러온 뒤 해 주세요');return sureDel('이 '+(k==='n'?'소식':'일정')).then(function(ok){if(ok)admRun(b,'rowDel',{tab:tab,row:row,check:r.check},'지웠어요')})}}
+function admWrite(c){var tx,par='',bt=c;
+  if(c.id==='pGo'){var tt=($('#pT')||{}).value||'',bb=($('#pB')||{}).value||'';if(!tt.trim())return toast('제목을 적어 주세요');busy(bt,true,'올리는 중');
+    return admApi('issueSave',{id:'',cat:P.cat,title:tt.trim(),body:bb.trim(),state:'공개'}).then(function(n){busy(bt,false);closePage();toast(n+' 안건을 대의원 이름으로 올렸어요');return admLoad()},function(e){busy(bt,false);admErr(e)})}
+  if(c.id==='cmGo')tx=$('#cmIn').value.trim();else{par=c.dataset.resend;tx=$('#re-'+par+' textarea').value.trim()}
+  if(tx.length<2)return toast('댓글을 적어 주세요');busy(bt,true,'남기는 중');
+  return admApi('commentAdd',{issue:openId,body:tx,parent:par}).then(function(){busy(bt,false);toast('대의원 이름으로 남겼어요');return admLoad()},function(e){busy(bt,false);admErr(e)})}
+document.addEventListener('click',function(e){if(!ADM)return;var b=e.target.closest('[data-ak]');if(b){e.preventDefault();e.stopPropagation();return admAk(b)}
+  var w=e.target.closest('#cmGo,[data-resend],#pGo');if(w&&w.closest('#page')){e.preventDefault();e.stopPropagation();return admWrite(w)}
+  var tk=e.target.closest('#v-talk [data-kind]');if(tk){e.preventDefault();e.stopPropagation();toast('대의원 모드에서는 고충을 보낼 수 없어요. 조합원 모드에서 보내요')}},true);
+/* 입장 화면에도 대의원 들어가기 (평범한 글자 링크) */
+var _sg=showGate;showGate=function(a,b){_sg(a,b);var g=$('#gate');if(g&&!g.querySelector('#gAdm')){var p=document.createElement('p');p.style.cssText='text-align:center;margin:18px 0 0';p.innerHTML='<button id="gAdm" style="font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;min-height:36px">대의원</button>';(g.querySelector('.flow')||g).appendChild(p);p.firstChild.addEventListener('click',function(){admLogin()})}};
+
+
+/* ===== 대의원 모드: 데이터를 바꾸는 모든 조작은 확인 팝업(취소 / ✓ 확인)을 거쳐야 서버로 가요 ===== */
+var ADM_R={logout:1,appData:1,admCode:1,stats:1,grievList:1,issueList:1,commentList:1,rows:1,blocks:1,noticeRead:1,seatList:1};
+function ok1(){return Promise.resolve(true)}
+function snip(s,n){s=String(s||'').replace(/\s+/g,' ').trim();n=n||24;return s.length>n?s.slice(0,n)+'…':s}
+function iT(id){id=String(id||'').toUpperCase();var i=issueById(id)||(AD.i||[]).filter(function(x){return x.id===id})[0];return id+(i?' 「'+snip(i.title)+'」':'')}
+function cB(id){var f=null;((D&&D.issues)||[]).some(function(i){return i.comments.some(function(c){if(c.id===id){f=c;return true}})});return f?'「'+snip(f.body,30)+'」':id}
+function gT(n){var g=(AD.g||[]).filter(function(x){return x.num===n})[0];return n+(g?' 「'+snip(g.title)+'」':'')}
+var SEEN='조합원 화면에 바로 보여요.';
+function admMsg(a,p){var nm={news:'소식',event:'일정',meet:'대의원대회 기록'},v,r,l;
+  switch(a){
+  case 'commentShow':return p.show?{t:'댓글 '+cB(p.id)+'의 숨김을 풀까요?',b:'조합원 화면에 다시 보여요. 신고 수는 0으로 돌아가요.'}:{t:'댓글 '+cB(p.id)+'을 숨길까요?',b:'조합원 화면에서 바로 사라져요. 나중에 숨김을 풀 수 있어요.'};
+  case 'del':return {t:({comment:'댓글 '+cB(p.id),issue:'안건 '+iT(p.id),griev:'고충 '+gT(p.id)}[p.kind]||p.id)+'을 지울까요?',b:p.kind==='griev'?'대의원 목록에서 사라져요.':'조합원 화면에서 바로 사라져요.',w:'되돌릴 수 없어요. 내용은 지워지고, 시트에는 「삭제」 표시와 관리 기록만 남아요.'};
+  case 'issueShow':return p.show?{t:'안건 '+iT(p.id)+'을 '+((issueById(p.id)||{}).state==='검토 대기'?'승인해서 공개할까요?':'다시 공개할까요?'),b:SEEN}:{t:'안건 '+iT(p.id)+'을 숨길까요?',b:'조합원 화면에서 바로 사라져요. 나중에 다시 공개할 수 있어요.'};
+  case 'issueStage':return {t:'안건 '+iT(p.id)+'을 「'+(p.stage||'?')+'」 단계로 바꿀까요?',b:(p.note?'진행 기록에 「'+snip(p.note,40)+'」가 남아요.\n':'')+SEEN,w:'단계 기록은 앱에서 지울 수 없어요 (새 단계로만 바꿀 수 있어요).'};
+  case 'issueSave':return p.id?{t:'안건 '+iT(p.id)+'을 이렇게 고칠까요?',b:'제목 「'+snip(p.title)+'」 · '+p.cat+' · '+p.state+'\n'+(p.state==='공개'?SEEN:'조합원에게 안 보여요.')}:{t:'대의원 이름으로 새 안건 「'+snip(p.title)+'」을 올릴까요?',b:p.cat+' · '+p.state+'\n'+(p.state==='공개'?SEEN+' 「대의원이 올림」으로 표시돼요.':'조합원에게 아직 안 보여요.')};
+  case 'issueMerge':var into=String(p.into||'').toUpperCase().replace(/\s+/g,'');return {t:'안건 '+iT(p.id)+'을 '+iT(into)+'에 합칠까요?',b:p.id+'는 비공개가 되고, 공감 수가 '+into+'에 더해져요.',w:'합치기는 앱에서 되돌릴 수 없어요.'};
+  case 'grievSave':return {t:'고충 '+gT(p.num)+'을 저장할까요?',b:'처리 단계 「'+(p.stage||'?')+'」 · '+(p.reply?'답변 「'+snip(p.reply,40)+'」':'답변 없음')+'\n보낸 사람 앱에 바로 보여요.'};
+  case 'grievToIssue':return {t:'고충 '+gT(p.num)+'을 공개 안건 「'+snip(p.title)+'」로 올릴까요?',b:'다시 쓴 제목과 내용만 '+(p.state==='공개'?'조합원 화면에 바로 보여요':'승인 대기로 들어가요')+'. 원문은 그대로 비공개예요.'};
+  case 'grievHide':return p.hide?{t:'고충 '+gT(p.num)+'을 숨길까요?',b:'대의원 목록에서 흐리게 내려가요. 보낸 사람 확인 화면은 그대로예요.'}:{t:'고충 '+gT(p.num)+'의 숨김을 풀까요?',b:'대의원 목록에 다시 또렷하게 보여요.'};
+  case 'commentAdd':return {t:'대의원 이름으로 '+(p.parent?'답글':'댓글')+'을 남길까요?',b:'「'+snip(p.body,60)+'」\n안건 '+iT(p.issue)+'에 「대의원」으로 바로 보여요.'};
+  case 'rowSave':v=p.v||{};return {t:nm[p.tab]+' 「'+snip(v.title)+'」을 '+(p.row?'고칠까요?':'추가할까요?'),b:(v.date?'날짜 '+(korD(v.date)||v.date)+(v.end?' ~ '+(korD(v.end)||v.end):'')+'\n':'')+(p.tab==='meet'?'대의원대회 기록이 '+SEEN:v.show==='확인 대기'?'확인 대기라 조합원에게 아직 안 보여요.':SEEN)};
+  case 'rowDel':l=(AD.r||[]).concat(p.tab==='news'?AD.rn||[]:p.tab==='event'?AD.re||[]:AD.m||[]);r=l.filter(function(x){return x.row===p.row})[0]||{};return {t:nm[p.tab]+' 「'+snip(r.title)+'」을 지울까요?',b:'조합원 화면에서 바로 사라져요.',w:'시트에서도 지워지고 되돌릴 수 없어요.'};
+  case 'noticeAdd':return {t:'공지 사진에서 고른 소식 '+(p.notices||[]).length+'개, 일정 '+(p.events||[]).length+'개를 올릴까요?',b:SEEN};
+  case 'block':return {t:p.num+'를 쓴 자리를 차단할까요?',b:'그 휴대폰은 글·댓글·공감·신고를 할 수 없어요. 누구인지는 대의원도 몰라요. 관리 탭에서 풀 수 있어요.'};
+  case 'unblock':return {t:p.num+' 자리 차단을 풀까요?',b:'그 휴대폰이 다시 글·댓글·공감·신고를 할 수 있어요.'};
+  case 'gateChange':return {t:'입장 코드를 '+p.code+'로 바꿀까요?',b:'바꾼 뒤 카톡방에 새 코드를 공지해 주세요.',w:'모든 자리가 비워지고, 모두 새 코드로 다시 들어와야 해요.'};
+  case 'seatsIdle':var lim=Date.parse(TODAY)-p.days*864e5,k=(AD.sl||[]).filter(function(x){return !x.last||Date.parse(x.last)<lim}).length;return {t:p.days+'일 넘게 안 쓴 자리 '+k+'개를 비울까요?',b:'비운 자리의 주인이 다시 앱을 열면, 자리가 남아 있을 때 다시 들어와요.',w:'비우기는 되돌릴 수 없어요.'};
+  case 'seatAuto':return {t:'자리 자동 넘겨주기를 '+(p.days?p.days+'일':'끔')+'로 바꿀까요?',b:p.days?'자리가 꽉 찼을 때 '+p.days+'일 넘게 안 쓴 자리를 새 휴대폰에 넘겨줘요.':'자리가 꽉 차면 대의원이 직접 비울 때까지 새 휴대폰은 못 들어와요.'};
+  case 'seatsAll':return {t:'자리를 모두 비울까요?',b:'모두가 다음에 앱을 열 때 다시 자리를 잡아요.',w:'되돌릴 수 없어요.'};
+  case 'testClear':return {t:'테스트 기록을 모두 지울까요?',b:'[테스트] 표시가 붙은 줄만 지워요. 진짜 글은 그대로예요.',w:'되돌릴 수 없어요.'};
+  case 'admRegen':return {t:'대의원 코드를 새로 만들까요?',b:'새 코드는 이 화면에 한 번 보여요. 다른 대의원에게 따로 알려 주세요.',w:'지금 코드는 바로 못 쓰게 되고, 이 휴대폰을 포함한 모든 대의원이 새 코드로 다시 들어와야 해요.'}}
+  return {t:'이대로 바꿀까요?',b:String(a)}}
+function admAsk(o){return new Promise(function(res){var w=document.createElement('div');w.className='mdl admAsk';w.setAttribute('role','alertdialog');w.setAttribute('aria-modal','true');
+  w.innerHTML='<div class="box"><div class="aah">'+I.shield+'<span>대의원 확인 · 확인을 눌러야 바뀌어요</span></div><h2>'+esc(o.t)+'</h2>'+(o.b?'<p class="ab">'+esc(o.b)+'</p>':'')+(o.w?'<p class="awarn">⚠ '+esc(o.w)+'</p>':'')+'<div class="row"><button class="btn gray" data-a="0">취소</button><button class="btn aok" data-a="1">✓ 확인</button></div></div>';
+  document.body.appendChild(w);var done=function(v){if(!w.parentNode)return;w.remove();res(v)};
+  w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(b)done(b.dataset.a==='1');else if(e.target===w)done(false)});w.addEventListener('keydown',function(e){if(e.key==='Escape')done(false)});setTimeout(function(){var c=w.querySelector('[data-a="0"]');c&&c.focus()},30)})}
+function admNewCode(c){ls.set('adm8',null);var w=document.createElement('div');w.className='mdl admAsk';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+  w.innerHTML='<div class="box"><div class="aah">'+I.shield+'<span>새 대의원 코드</span></div><h2 style="letter-spacing:.06em">'+esc(String(c).replace(/(.{5})(?=.)/g,'$1 '))+'</h2><p class="ab">지금 한 번만 보여요. 복사해서 안전한 곳에 두고, 다른 대의원에게 따로 알려 주세요. 새 코드로 다시 들어와야 해요.</p><div class="row"><button class="btn gray" data-a="c">복사</button><button class="btn aok" data-a="x">다시 들어가기</button></div></div>';
+  document.body.appendChild(w);w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b)return;if(b.dataset.a==='c')return copy(String(c));w.remove();admExitUi();admLogin('새 대의원 코드로 다시 들어와 주세요')})}
 
 start();
 })();
