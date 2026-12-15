@@ -433,9 +433,9 @@ function getData(key) {
   if (out.length < 95000) try { c.put(k, out, 60); } catch (e) {}
   return out;
 }
-// adm=true: 대의원 모드용 (숨긴 댓글·승인 대기 안건·확인 대기 공지까지, 표시만 붙여서). 조합원 응답(getData)에는 절대 안 씀
+// adm=true: 대의원 모드용 (숨긴 댓글·검토 대기 안건·확인 대기 공지까지, 표시만 붙여서). 조합원 응답(getData)에는 절대 안 씀
 function data_(test, adm) {
-  var griev = rowsT_(TAB.GRIEV, 11, test);
+  var griev = rowsT_(TAB.GRIEV, 13, test);
 
   // 처리기록 → 안건별 타임라인 (단계는 마지막 기록 기준)
   var hist = {};
@@ -510,10 +510,10 @@ function report_(griev, hist, meets) {
   return {
     month: month,
     prev: prev,
-    gPrev: small_(griev.filter(function (r) { return str_(r[0]) && day_(r[1]).slice(0, 7) === prev; }).length),
+    gPrev: small_(griev.filter(function (r) { return str_(r[0]) && str_(r[12]) !== DELETED && day_(r[1]).slice(0, 7) === prev; }).length),
     // 답변율은 이번 달 이전에 받은 글만 계산 (새 글이 들어온 날을 숫자 변화로 알 수 없게)
-    gOld: griev.filter(function (r) { return str_(r[0]) && day_(r[1]).slice(0, 7) < month; }).length,
-    gOldDone: griev.filter(function (r) { return str_(r[0]) && day_(r[1]).slice(0, 7) < month && str_(r[7]) === '답변 완료'; }).length,
+    gOld: griev.filter(function (r) { return str_(r[0]) && str_(r[12]) !== DELETED && day_(r[1]).slice(0, 7) < month; }).length,
+    gOldDone: griev.filter(function (r) { return str_(r[0]) && str_(r[12]) !== DELETED && day_(r[1]).slice(0, 7) < month && str_(r[7]) === '답변 완료'; }).length,
     doneMonth: doneMonth,
     meetAll: voted.length,
     meetSame: voted.filter(function (m) { return m.myVote === m.major; }).length
@@ -624,7 +624,7 @@ function activity_(j, g, is, cm) {
   var lk = {}; try { lk = JSON.parse(PropertiesService.getScriptProperties().getProperty('likesM') || '{}'); } catch (e) {}
   var pub = is.filter(function (r) { return str_(r[5]) === '공개'; });
   var ccount = {};
-  cm.forEach(function (r) { if (str_(r[4]) !== '숨김') { var k = str_(r[1]).toUpperCase(); ccount[k] = (ccount[k] || 0) + 1; } });
+  cm.forEach(function (r) { if (str_(r[4]) !== '숨김' && str_(r[4]) !== DELETED && (Number(r[5]) || 0) < HIDE_REPORTS) { var k = str_(r[1]).toUpperCase(); ccount[k] = (ccount[k] || 0) + 1; } });
   var top = pub.map(function (r) { var id = str_(r[0]).toUpperCase(); return { id: id, title: str_(r[3]), likes: Number(r[6]) || 0, comments: ccount[id] || 0 }; })
     .filter(function (x) { return x.likes + x.comments > 0; })
     .sort(function (a, b) { return (b.likes + b.comments) - (a.likes + a.comments) || b.likes - a.likes; }).slice(0, 3);
@@ -819,11 +819,11 @@ function 알림켜기() {
 function dailyDigest(force) {
   var props = PropertiesService.getScriptProperties();
   var lastG = Number(props.getProperty('seenG') || 0);
-  var griev = rowsT_(TAB.GRIEV, 11, false);
+  var griev = rowsT_(TAB.GRIEV, 13, false);
   var newG = griev.length - lastG;
-  var waitG = griev.filter(function (r) { return str_(r[0]) && str_(r[7]) !== '답변 완료'; }).length;
+  var waitG = griev.filter(function (r) { return str_(r[0]) && str_(r[12]) !== DELETED && str_(r[7]) !== '답변 완료'; }).length;
   var pending = rowsT_(TAB.ISSUE, 6, false).filter(function (r) { return str_(r[0]) && str_(r[5]) === '검토 대기'; }).length;
-  var reported = rowsT_(TAB.COMMENT, 7, false).filter(function (r) { return str_(r[4]) !== '숨김' && (Number(r[5]) || 0) > 0; }).length;
+  var reported = rowsT_(TAB.COMMENT, 7, false).filter(function (r) { return str_(r[4]) !== '숨김' && str_(r[4]) !== DELETED && (Number(r[5]) || 0) > 0; }).length;
   props.setProperty('seenG', String(griev.length));
   var j = joined_();
   if (!force && newG <= 0 && pending === 0 && reported === 0) return;

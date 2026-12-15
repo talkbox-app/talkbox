@@ -493,7 +493,7 @@ function commentsHtml(i){var cs=i.comments,ids={},no={},k=0;cs.forEach(function(
   var top=cs.filter(function(m){return !m.parent||!ids[m.parent]});if(!top.length)return '<p class="empty" style="padding-top:8px">첫 의견을 남겨 주세요.</p>';
   var one=function(m,re){var who=m.by?'<b class="byadm">대의원</b>':no[m.id]?'익명 '+no[m.id]:'익명',mid=esc(m.id);
     var acts=(re?'':'<button data-reply="'+mid+'">답글</button>')+(ADM||m.by?'':'<button data-report="'+mid+'">신고</button>');
-    var adm=ADM?'<div class="abar">'+(m.hid?hidTag('숨김 · 조합원에게 안 보임'+(m.rep?' · 신고 '+m.rep:'')):m.rep?hidTag('신고 '+m.rep):'')+ak(m.hid?'cShow':'cHide',m.hid?'숨김 풀기':'숨기기',did(m.id))+ak('cDel','지우기',did(m.id))+(m.by?'':ak('cBlock','쓴 자리 차단',did(m.id)))+'</div>':'';
+    var adm=ADM?'<div class="abar">'+(m.hid?hidTag('숨김 · 조합원에게 안 보임'+(m.rep?' · 신고 '+m.rep:'')):m.rep?hidTag('신고 '+m.rep):'')+ak(m.hid?'cShow':'cHide',m.hid?'다시 보이기':'숨기기',did(m.id))+ak('cDel','지우기',did(m.id))+(m.by?'':ak('cBlock','쓴 자리 차단',did(m.id)))+'</div>':'';
     return '<div class="cm'+(re?' re':'')+(ADM&&m.hid?' hidx':'')+'"><div class="h"><span class="meta">'+who+' · '+esc(ago(m.date))+'</span><span class="acts">'+acts+'</span></div><div class="body" style="margin-top:4px">'+esc(m.body)+'</div>'+adm+
      (re?'':'<div class="reBox" id="re-'+mid+'" hidden><textarea class="in" maxlength="500" placeholder="'+(ADM?'대의원 이름으로 답글':(m.by?'대의원':'익명 '+no[m.id])+'에게 답글')+'"></textarea><button class="'+(ADM?'ak wide':'btn gray')+'" data-resend="'+mid+'" style="margin-top:8px;min-height:44px;font-size:15px">'+(ADM?I.shield+'<span>대의원 이름으로 답글</span>':'답글 남기기')+'</button></div>')+'</div>'};
   return top.map(function(m){return one(m,false)+cs.filter(function(x){return x.parent===m.id}).map(function(x){return one(x,true)}).join('')}).join('')}
@@ -847,7 +847,7 @@ function actHtml(a){if(!a)return '';var se=a.seats,cmp=function(x){var c=x[0],p=
    '<div class="acard"><div class="at" style="margin-top:0">이번 달 ('+esc(a.month)+')</div>'+[['고충·바라는 점',a.griev],['안건',a.issues],['댓글',a.comments],['공감',a.likes]].map(function(x){return '<div class="arow" style="margin:6px 0"><span>'+x[0]+'</span><span style="margin-left:auto">'+cmp(x[1])+'</span></div>'}).join('')+(a.likes[0]==null?'<p class="meta">공감은 이번 버전부터 달마다 세요.</p>':'')+'</div>'+
    '<div class="acard"><div class="at" style="margin-top:0">공감·댓글이 많은 안건</div>'+(a.top.length?a.top.map(function(t,i){return '<div class="arow" style="margin:8px 0;flex-wrap:nowrap"><b style="flex:none">'+(i+1)+'</b><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(t.id+' '+t.title)+'</span><span class="meta" style="flex:none">공감 '+t.likes+' · 댓글 '+t.comments+'</span></div>'}).join(''):'<p class="meta">아직 없어요</p>')+'</div>'}
 function admHome(s){var tc=s.test||{},tn=0;Object.keys(tc).forEach(function(k){tn+=tc[k]});
-  aB('<p class="sub" style="margin-top:4px">'+esc(s.dist)+' · '+esc(s.today)+'</p><div class="agrid">'+stat(s.griev.fresh,'새 고충·바라는 점','griev')+stat(s.griev.open,'답변 안 한 글','griev')+stat(s.issues.pending,'승인 기다리는 제안','issue')+stat(s.comments.reported,'신고된 댓글','comment')+
+  aB('<p class="sub" style="margin-top:4px">'+esc(s.dist)+' · '+esc(s.today)+'</p><div class="agrid">'+stat(s.griev.fresh,'새 고충·바라는 점','griev')+stat(s.griev.open,'답변 안 한 글','griev')+stat(s.issues.pending,'검토 기다리는 제안','issue')+stat(s.comments.reported,'신고된 댓글','comment')+
    stat(s.seats.all+(s.seats.cap?' / '+s.seats.cap:''),'들어온 휴대폰','seat')+stat(s.seats.week,'최근 7일 연 휴대폰','seat')+stat(s.pendingNotice,'확인 기다리는 공지·일정','news')+stat(s.blocks,'차단한 자리','seat')+'</div>'+
    actHtml(s.act)+'<div class="hint">지금 입장 코드: <b>'+esc(s.gate||'(없음)')+'</b> · 공개 안건 '+s.issues.open+'건 · 숨긴 댓글 '+s.comments.hidden+'개<br>대의원 모드는 자리를 쓰지 않아서 인원 수에 들어가지 않아요. 누가 어떤 글을 썼는지는 여기서도 보이지 않아요.</div>'+
    '<div class="hint">테스트 기록: 고충 '+(tc['고충(비공개)']||0)+' · 안건 '+(tc['안건']||0)+' · 댓글 '+(tc['댓글']||0)+' · 되찾기 '+(tc['복구(암호화)']||0)+'줄'+(tn?'<button class="btn gray" data-act="testClear" style="margin-top:12px;min-height:48px">테스트 기록 모두 지우기</button>':'')+'</div>'+
@@ -861,7 +861,7 @@ function admGrievOne(g){aB('<button class="aback" data-back="griev">← 목록</
   '<details class="adet"><summary>공개 안건으로 다시 써서 올리기</summary><p class="meta" style="margin-top:8px">원문은 그대로 비공개예요. 누가 썼는지 짐작되지 않게 쉬운 말로 다시 써 주세요 (날짜·조·이름 빼기).</p>'+pillsH('tcat',CATS,g.cat&&CATS.indexOf(g.cat)>=0?g.cat:'기타')+fld('공개 제목','tTitle','',{max:60})+fld('공개 내용','tBody','',{area:true})+pillsH('tstate',['공개','검토 대기'],'공개')+'<button class="btn soft" data-act="grievToIssue" style="margin-top:16px">안건으로 올리기</button></details><div style="height:60px"></div>')}
 function admIssue(){var l=AD.i||[];if(AD.iid!==undefined&&AD.iid!==null){var it=AD.iid===''?{id:'',cat:'기타',title:'',body:'',state:'공개',history:[]}:l.filter(function(x){return x.id===AD.iid})[0];if(it)return admIssueOne(it)}
   var f=AD.f,m={pending:'검토 대기',open:'공개',closed:'비공개'};var sh=l.filter(function(x){return f==='all'||x.state===m[f]});
-  aB('<div class="pills apills" style="margin-top:4px">'+[['pending','승인 대기'],['open','공개'],['closed','비공개'],['all','전체']].map(function(x){return '<button data-if="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+' '+l.filter(function(y){return x[0]==='all'||y.state===m[x[0]]}).length+'</button>'}).join('')+'</div>'+
+  aB('<div class="pills apills" style="margin-top:4px">'+[['pending','검토 대기'],['open','공개'],['closed','비공개'],['all','전체']].map(function(x){return '<button data-if="'+x[0]+'" aria-pressed="'+(f===x[0])+'">'+x[1]+' '+l.filter(function(y){return x[0]==='all'||y.state===m[x[0]]}).length+'</button>'}).join('')+'</div>'+
    '<button class="btn soft" data-iid="" style="margin:16px 0;min-height:48px">+ 대의원이 직접 안건 올리기</button>'+
    (sh.length?sh.map(function(x){return '<button class="acard" data-iid="'+esc(x.id)+'"><div class="arow"><b>'+esc(x.id)+'</b>'+chip(x.state,x.state==='공개'?'ok':x.state==='검토 대기'?'new':'')+tbadge(x)+'<span class="meta" style="margin-left:auto">'+esc(x.date)+'</span></div><div class="at">'+esc(x.title)+'</div><div class="meta">'+esc(x.src+' · '+x.cat+' · '+x.stage+' · 공감 '+x.likes)+'</div></button>'}).join(''):'<p class="meta" style="padding:16px 0">해당하는 안건이 없어요</p>'))}
 function admIssueOne(x){var isNew=!x.id;aB('<button class="aback" data-back="issue">← 목록</button>'+(isNew?'<h3 class="at" style="font-size:18px;margin-top:8px">새 안건 (대의원이 올림)</h3>':'<div class="arow" style="margin-top:8px"><b style="font-size:20px">'+esc(x.id)+'</b>'+tbadge(x)+'<span class="meta" style="margin-left:auto">'+esc(x.src+' · '+x.date+' · 공감 '+x.likes)+'</span></div>')+
@@ -1005,14 +1005,14 @@ function ak(act,label,attrs){return '<button type="button" class="ak" data-ak="'
 function hidTag(t){return '<span class="hidtag">'+I.shield+esc(t||'숨김 · 조합원에게 안 보임')+'</span>'}
 function did(v){return ' data-id="'+esc(v)+'"'}
 function admLoad(){return admApi('appData').then(function(r){D=r.d;AD.g=r.g||[];AD.rn=r.news||[];AD.re=r.event||[];LAST_LOAD=Date.now();document.documentElement.classList.remove('stale');if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];
-  drawAll();if(view==='talk')drawTalk();if(openId&&!$('#page').hidden){if(issueById(openId))refreshPage();else{closePage();toast('지웠거나 없는 안건이에요')}}})}
+  drawAll();document.documentElement.dataset.admReady='1';if(view==='talk')drawTalk();if(openId&&!$('#page').hidden){if(issueById(openId))refreshPage();else{closePage();toast('지웠거나 없는 안건이에요')}}})}
 function admEnter(){ADM=true;document.documentElement.classList.add('admmode');testBar(false);
   ['#gate','#seatPg','#admLog'].forEach(function(s){var x=$(s);if(x)x.remove()});
   if(!$('#admBand')){var b=document.createElement('div');b.id='admBand';b.className='admx';b.setAttribute('role','status');b.innerHTML=I.shield+'<b>대의원 모드</b><span class="bsub">자리 안 씀 · 호박색 표시는 대의원에게만 보여요</span><button id="admBandX">나가기</button>';document.body.appendChild(b);b.querySelector('#admBandX').addEventListener('click',admOut)}
   if(!$('#v-adm')){var sc=document.createElement('section');sc.id='v-adm';sc.className='admx';sc.hidden=true;document.querySelector('main').appendChild(sc)}
   var nw=document.querySelector('nav.tab .wrap');if(nw&&!nw.querySelector('[data-go="adm"]')){var nb=document.createElement('button');nb.dataset.go='adm';nb.className='admx admtab';nb.innerHTML=I.shield+'관리';nw.appendChild(nb)}
-  return admLoad().then(function(){go(view&&view!=='adm'?view:'home')},function(e){admErr(e)})}
-function admExitUi(){var was=ADM;ADM=false;AD.mode=null;document.documentElement.classList.remove('admmode');[].forEach.call(document.querySelectorAll('.admx,#adm'),function(x){x.remove()});document.body.style.overflow='';
+  return admLoad().then(function(){if(view==='adm')admOpen()},function(e){admErr(e)})}
+function admExitUi(){var was=ADM;ADM=false;AD.mode=null;document.documentElement.classList.remove('admmode');delete document.documentElement.dataset.admReady;[].forEach.call(document.querySelectorAll('.admx,#adm'),function(x){x.remove()});document.body.style.overflow='';
   if(!was)return;if(!$('#page').hidden)closePage();$('#pageBody').innerHTML='';$('#pageTool').innerHTML='';openId=null;if(view==='adm')view='home';
   if(!showCached()){D={today:TODAY,issues:[],meets:[],events:[],news:[],report:null};drawAll()}go(view)}
 function admSheet(fn){var o=$('#adm');if(o)o.remove();var w=document.createElement('div');w.id='adm';w.className='adm sheet admx';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.addEventListener('click',admClick);w.addEventListener('change',admChange);
@@ -1022,13 +1022,13 @@ function admSheetClose(){var w=$('#adm.sheet');if(w)w.remove();AD.mode=null;docu
 function admCodeV(c){AD.code=c;aB('<h3 class="ah">대의원 코드</h3><p class="meta">대의원 모드로 들어올 때 쓰는 20자 코드예요. 남에게 보이지 않게 조심하세요. 바꾸려면 시트 「설정」 B12 칸을 지우거나 고치면 새 코드가 만들어지고, 모두 다시 들어와야 해요.</p><div class="acard" style="text-align:center"><b id="acode" style="font-size:19px;letter-spacing:.06em">••••• ••••• ••••• •••••</b></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button class="btn soft" data-act="codeShow">보기 / 가리기</button><button class="btn soft" data-act="codeCopy">복사</button></div><button class="btn gray" data-act="admRegen" style="margin-top:16px;color:var(--red)">대의원 코드 새로 만들기</button><p class="meta" style="margin-top:8px">코드가 새어 나갔거나 휴대폰을 잃어버렸을 때 써요.</p>')}
 /* 받은 고충: 말하기 탭 위에 (조합원 말하기 화면은 그대로, 보내기만 꺼짐) */
 function gCard(g){return '<div class="acard admcard'+(g.hid?' hidx':'')+'"><div class="arow"><b>'+esc(g.num)+'</b>'+chip(g.stage,g.stage==='답변 완료'?'ok':g.stage==='접수'?'new':'')+tbadge(g)+(g.hid?hidTag('숨김'):'')+'<span class="meta" style="margin-left:auto">'+esc(g.week)+' 주</span></div><div class="at">'+esc(g.title)+'</div><div class="meta">'+esc(g.kind+(g.cat&&g.cat!=='-'?' · '+g.cat:''))+(g.reply?' · 답변 있음':'')+(g.link?' · '+esc(g.link):'')+'</div>'+
-  '<div class="abar">'+ak('gOpen','단계·답변·안건으로',did(g.num))+ak(g.hid?'gShow':'gHide',g.hid?'숨김 풀기':'숨기기',did(g.num))+ak('gDel','지우기',did(g.num))+'</div></div>'}
+  '<div class="abar">'+ak('gOpen','단계·답변·안건으로',did(g.num))+ak(g.hid?'gShow':'gHide',g.hid?'다시 보이기':'숨기기',did(g.num))+ak('gDel','지우기',did(g.num))+'</div></div>'}
 function admTalkDeco(){var v=$('#v-talk');if(!v||!ADM)return;var o=v.querySelector('.admTalk');if(o)o.remove();var l=AD.g||[],d=document.createElement('div');d.className='admTalk admx';
   d.innerHTML='<div class="sect admsect"><h2>'+I.shield+'받은 고충·바라는 점 '+l.length+'</h2></div><div class="pad">'+(l.length?l.map(gCard).join(''):'<p class="meta">받은 글이 없어요</p>')+'<p style="margin:12px 0 4px">'+hidTag('아래는 조합원이 보는 말하기 화면이에요 · 대의원 모드에서는 보내기 꺼짐')+'</p></div><div class="band"></div>';v.insertBefore(d,v.firstChild)}
 var _dt=drawTalk;drawTalk=function(){_dt();if(ADM)admTalkDeco()};
 /* 안건 목록 줄: 상태 표시만 */
 var _ir=issueRow;issueRow=function(i){var h=_ir(i);if(!ADM)return h;var st=i.state||'공개',rep=i.comments.filter(function(c){return c.rep>0&&!c.hid}).length,hc=i.comments.filter(function(c){return c.hid}).length,tg='';
-  if(st==='검토 대기')tg+=hidTag('승인 대기 · 조합원에게 안 보임');else if(st!=='공개')tg+=hidTag('숨김 · 조합원에게 안 보임');if(rep)tg+=hidTag('신고된 댓글 '+rep);if(hc)tg+=hidTag('숨긴 댓글 '+hc);
+  if(st==='검토 대기')tg+=hidTag('검토 대기 · 조합원에게 안 보임');else if(st!=='공개')tg+=hidTag('숨김 · 조합원에게 안 보임');if(rep)tg+=hidTag('신고된 댓글 '+rep);if(hc)tg+=hidTag('숨긴 댓글 '+hc);
   h=h.replace('<div class="tx">','<div class="tx">'+(tg?'<div class="tags">'+tg+'</div>':''));return st!=='공개'?h.replace('<button class="li"','<button class="li hidx"'):h};
 function rowBar(kind,x){var nm=kind==='n'?'소식':'일정';return '<div class="abar">'+(x.pend?hidTag('확인 대기 · 조합원에게 안 보임'):'')+ak(kind+'Edit',x.pend?'고치기·공개':'고치기',' data-row="'+x.row+'"')+ak(kind+'Del','지우기',' data-row="'+x.row+'"')+'</div>'}
 var _nr=newsRow;newsRow=function(n,open){var h=_nr(n,open);if(!ADM||!n.row)return h;h=h.slice(0,-12)+rowBar('n',n)+'</div></div>';return n.pend?h.replace('<div class="li"','<div class="li hidx"'):h};
@@ -1038,7 +1038,7 @@ var _dc=drawCal;drawCal=function(){_dc();if(!ADM)return;plusTo('#upList','eNew',
 var _di=drawIssues;drawIssues=function(){_di();if(!ADM)return;var l=$('#iList');if(l&&!$('#admINew')){var p=document.createElement('div');p.id='admINew';p.className='admx pad';p.style.margin='8px 0';p.innerHTML=ak('iNew','+ 대의원이 직접 안건 올리기');l.parentNode.insertBefore(p,l)}};
 /* 안건 상세: 같은 화면 + 대의원 줄 */
 var _ih=issueHtml;issueHtml=function(i){var h=_ih(i);if(!ADM)return h;var st=i.state||'공개',id=did(i.id);
-  var tag=st==='검토 대기'?hidTag('승인 대기 · 조합원에게 안 보임'):st!=='공개'?hidTag('숨김 · 조합원에게 안 보임'):'';
+  var tag=st==='검토 대기'?hidTag('검토 대기 · 조합원에게 안 보임'):st!=='공개'?hidTag('숨김 · 조합원에게 안 보임'):'';
   if(tag)h=h.replace('<div class="hello">','<div class="hello hidx">').replace('</p><h1 class="h1"','</p><p style="margin-top:6px">'+tag+'</p><h1 class="h1"');
   var bar='<div class="pad admbar">'+(st==='검토 대기'?ak('iOk','승인 (공개)',id):'')+ak('iEdit','단계 바꾸기',id)+ak('iEdit','고치기·합치기',id)+(st==='공개'?ak('iHide','숨기기',id):st==='비공개'?ak('iShow','다시 보이기',id):'')+ak('iDel','지우기',id)+'</div>';
   h=h.replace('<div class="band"></div>',bar+'<div class="band"></div>');
@@ -1051,14 +1051,14 @@ function admRun(b,action,payload,msg){busy(b,true,'처리 중');return admApi(ac
 function sureDel(what){return ok1({title:what+'을 지울까요?',body:'되돌릴 수 없어요. 내용은 지워지고, 시트에는 지운 표시와 기록만 남아요.',yes:'지우기'})}
 function admAk(b){var a=b.dataset.ak,id=b.dataset.id||'',row=Number(b.dataset.row||0),x;
   if(a==='gOpen'){AD.gid=id;return admSheet(admGriev)}
-  if(a==='gHide'||a==='gShow')return admRun(b,'grievHide',{num:id,hide:a==='gHide'},a==='gHide'?'숨겼어요':'숨김을 풀었어요');
+  if(a==='gHide'||a==='gShow')return admRun(b,'grievHide',{num:id,hide:a==='gHide'},a==='gHide'?'숨겼어요':'다시 보이게 했어요');
   if(a==='gDel')return sureDel(id+' 글').then(function(ok){if(ok)admRun(b,'del',{kind:'griev',id:id},'지웠어요')});
   if(a==='iNew'){AD.iid='';return admSheet(function(){admIssueOne({id:'',cat:'기타',title:'',body:'',state:'공개',history:[]})})}
   if(a==='iEdit'){x=issueObj(id);if(!x)return;AD.iid=id;return admSheet(function(){admIssueOne(x)})}
   if(a==='iOk'||a==='iShow')return admRun(b,'issueShow',{id:id,show:true},a==='iOk'?'승인했어요. 조합원에게 보여요':'다시 보이게 했어요');
   if(a==='iHide')return admRun(b,'issueShow',{id:id,show:false},'숨겼어요. 조합원에게 안 보여요');
   if(a==='iDel')return sureDel(id+' 안건').then(function(ok){if(ok)admRun(b,'del',{kind:'issue',id:id},'지웠어요')});
-  if(a==='cHide'||a==='cShow')return admRun(b,'commentShow',{id:id,show:a==='cShow'},a==='cHide'?'숨겼어요. 조합원에게 안 보여요':'숨김을 풀었어요 (신고 수는 0으로)');
+  if(a==='cHide'||a==='cShow')return admRun(b,'commentShow',{id:id,show:a==='cShow'},a==='cHide'?'숨겼어요. 조합원에게 안 보여요':'다시 보이게 했어요 (신고 수는 0으로)');
   if(a==='cDel')return sureDel('이 댓글').then(function(ok){if(ok)admRun(b,'del',{kind:'comment',id:id},'지웠어요')});
   if(a==='cBlock')return ok1({title:id+'를 쓴 자리를 차단할까요?',body:'그 휴대폰은 글·댓글·공감·신고를 할 수 없어요. 누구인지는 대의원도 몰라요. 관리 탭에서 풀 수 있어요.',yes:'차단하기'}).then(function(ok){if(ok)admRun(b,'block',{num:id},function(r){return r.msg})});
   var k=a.charAt(0),tab=k==='n'?'news':'event',list=k==='n'?AD.rn:AD.re;
@@ -1087,15 +1087,15 @@ function gT(n){var g=(AD.g||[]).filter(function(x){return x.num===n})[0];return 
 var SEEN='조합원 화면에 바로 보여요.';
 function admMsg(a,p){var nm={news:'소식',event:'일정',meet:'대의원대회 기록'},v,r,l;
   switch(a){
-  case 'commentShow':return p.show?{t:'댓글 '+cB(p.id)+'의 숨김을 풀까요?',b:'조합원 화면에 다시 보여요. 신고 수는 0으로 돌아가요.'}:{t:'댓글 '+cB(p.id)+'을 숨길까요?',b:'조합원 화면에서 바로 사라져요. 나중에 숨김을 풀 수 있어요.'};
+  case 'commentShow':return p.show?{t:'댓글 '+cB(p.id)+'을 다시 보이게 할까요?',b:'조합원 화면에 다시 보여요. 신고 수는 0으로 돌아가요.'}:{t:'댓글 '+cB(p.id)+'을 숨길까요?',b:'조합원 화면에서 바로 사라져요. 나중에 「다시 보이기」로 되돌릴 수 있어요.'};
   case 'del':return {t:({comment:'댓글 '+cB(p.id),issue:'안건 '+iT(p.id),griev:'고충 '+gT(p.id)}[p.kind]||p.id)+'을 지울까요?',b:p.kind==='griev'?'대의원 목록에서 사라져요.':'조합원 화면에서 바로 사라져요.',w:'되돌릴 수 없어요. 내용은 지워지고, 시트에는 「삭제」 표시와 관리 기록만 남아요.'};
   case 'issueShow':return p.show?{t:'안건 '+iT(p.id)+'을 '+((issueById(p.id)||{}).state==='검토 대기'?'승인해서 공개할까요?':'다시 공개할까요?'),b:SEEN}:{t:'안건 '+iT(p.id)+'을 숨길까요?',b:'조합원 화면에서 바로 사라져요. 나중에 다시 공개할 수 있어요.'};
   case 'issueStage':return {t:'안건 '+iT(p.id)+'을 「'+(p.stage||'?')+'」 단계로 바꿀까요?',b:(p.note?'진행 기록에 「'+snip(p.note,40)+'」가 남아요.\n':'')+SEEN,w:'단계 기록은 앱에서 지울 수 없어요 (새 단계로만 바꿀 수 있어요).'};
   case 'issueSave':return p.id?{t:'안건 '+iT(p.id)+'을 이렇게 고칠까요?',b:'제목 「'+snip(p.title)+'」 · '+p.cat+' · '+p.state+'\n'+(p.state==='공개'?SEEN:'조합원에게 안 보여요.')}:{t:'대의원 이름으로 새 안건 「'+snip(p.title)+'」을 올릴까요?',b:p.cat+' · '+p.state+'\n'+(p.state==='공개'?SEEN+' 「대의원이 올림」으로 표시돼요.':'조합원에게 아직 안 보여요.')};
   case 'issueMerge':var into=String(p.into||'').toUpperCase().replace(/\s+/g,'');return {t:'안건 '+iT(p.id)+'을 '+iT(into)+'에 합칠까요?',b:p.id+'는 비공개가 되고, 공감 수가 '+into+'에 더해져요.',w:'합치기는 앱에서 되돌릴 수 없어요.'};
   case 'grievSave':return {t:'고충 '+gT(p.num)+'을 저장할까요?',b:'처리 단계 「'+(p.stage||'?')+'」 · '+(p.reply?'답변 「'+snip(p.reply,40)+'」':'답변 없음')+'\n보낸 사람 앱에 바로 보여요.'};
-  case 'grievToIssue':return {t:'고충 '+gT(p.num)+'을 공개 안건 「'+snip(p.title)+'」로 올릴까요?',b:'다시 쓴 제목과 내용만 '+(p.state==='공개'?'조합원 화면에 바로 보여요':'승인 대기로 들어가요')+'. 원문은 그대로 비공개예요.'};
-  case 'grievHide':return p.hide?{t:'고충 '+gT(p.num)+'을 숨길까요?',b:'대의원 목록에서 흐리게 내려가요. 보낸 사람 확인 화면은 그대로예요.'}:{t:'고충 '+gT(p.num)+'의 숨김을 풀까요?',b:'대의원 목록에 다시 또렷하게 보여요.'};
+  case 'grievToIssue':return {t:'고충 '+gT(p.num)+'을 공개 안건 「'+snip(p.title)+'」로 올릴까요?',b:'다시 쓴 제목과 내용만 '+(p.state==='공개'?'조합원 화면에 바로 보여요':'검토 대기로 들어가요')+'. 원문은 그대로 비공개예요.'};
+  case 'grievHide':return p.hide?{t:'고충 '+gT(p.num)+'을 숨길까요?',b:'대의원 목록에서 흐리게 내려가요. 보낸 사람 확인 화면은 그대로예요.'}:{t:'고충 '+gT(p.num)+'을 다시 보이게 할까요?',b:'대의원 목록에 다시 또렷하게 보여요.'};
   case 'commentAdd':return {t:'대의원 이름으로 '+(p.parent?'답글':'댓글')+'을 남길까요?',b:'「'+snip(p.body,60)+'」\n안건 '+iT(p.issue)+'에 「대의원」으로 바로 보여요.'};
   case 'rowSave':v=p.v||{};return {t:nm[p.tab]+' 「'+snip(v.title)+'」을 '+(p.row?'고칠까요?':'추가할까요?'),b:(v.date?'날짜 '+(korD(v.date)||v.date)+(v.end?' ~ '+(korD(v.end)||v.end):'')+'\n':'')+(p.tab==='meet'?'대의원대회 기록이 '+SEEN:v.show==='확인 대기'?'확인 대기라 조합원에게 아직 안 보여요.':SEEN)};
   case 'rowDel':l=(AD.r||[]).concat(p.tab==='news'?AD.rn||[]:p.tab==='event'?AD.re||[]:AD.m||[]);r=l.filter(function(x){return x.row===p.row})[0]||{};return {t:nm[p.tab]+' 「'+snip(r.title)+'」을 지울까요?',b:'조합원 화면에서 바로 사라져요.',w:'시트에서도 지워지고 되돌릴 수 없어요.'};
