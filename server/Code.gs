@@ -155,7 +155,7 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList'];
 function doPost(e) {
   var out;
   try {
@@ -163,11 +163,13 @@ function doPost(e) {
     var fns = { getData: getData, submitGrievance: submitGrievance, checkGrievance: checkGrievance, submitIssue: submitIssue,
       likeIssue: likeIssue, addComment: addComment, reportComment: reportComment, ping: ping,
       saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta, clearTest: clearTest,
-      adminLogin: adminLogin, admin: admin, adminSetup: adminSetup };
+      adminLogin: adminLogin, admin: admin, adminSetup: adminSetup,
+      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe };
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
     out = { ok: true, data: fns[req.fn].apply(null, args) };
     if (WRITES[req.fn] || (req.fn === 'admin' && ADM_READS.indexOf(String(args[1])) < 0)) bump_();
+    if (req.fn === 'admin' && PUSH_ACTS[String(args[1])]) try { pushCheck_(); } catch (e) {}   // 새 소식·안건이면 알림
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
   }
@@ -352,6 +354,7 @@ function seat_(token, want) {
     if (props.getProperty('seatCode') !== want) {    // 입장 코드를 바꾸면 자리를 모두 비움
       if (s.getLastRow() >= 2) s.getRange(2, 1, s.getLastRow() - 1, 3).clearContent();
       props.setProperty('seatCode', want);
+      waitClear_();
     }
     var last = s.getLastRow(), rows = last >= 2 ? s.getRange(2, 1, last - 1, 3).getValues() : [];
     var have = rows.map(function (r) { return str_(r[0]); }).filter(String);
@@ -361,10 +364,11 @@ function seat_(token, want) {
         // 자리가 다 찼으면 정한 기간(기본 90일) 넘게 안 연 자리 중 가장 오래된 것을 넘겨줌. '끔'이면 넘겨주지 않음
         var idle = idleDays_(), old = -1, oldT = d.getTime() - idle * 864e5;
         if (idle > 0) rows.forEach(function (r, i) { if (str_(r[0]) && r[2] instanceof Date && r[2].getTime() < oldT) { oldT = r[2].getTime(); old = i; } });
-        if (old < 0) throw new Error('FULL');
+        if (old < 0) waitAdd_(token);   // 넘겨줄 자리도 없으면 '대기' (대의원이 승인하면 들어옴)
         have[have.indexOf(str_(rows[old][0]))] = token;
         s.getRange(old + 2, 1, 1, 3).setValues([[token, d, d]]);
       } else { s.appendRow([token, d, d]); have.push(token); hideOrder_(s); }
+      waitDrop_(token);
     }
     c.put('seats', JSON.stringify(have), 600);
   });
@@ -389,7 +393,7 @@ function 오래된자리비우기() {
 function 자리모두비우기() {
   var ui = SpreadsheetApp.getUi();
   if (ui.alert('자리를 모두 비울까요?', '모두가 다음에 앱을 열 때 다시 자리를 잡습니다. 먼저 연 순서대로 인원수만큼 들어옵니다. 다른 사람이 쓰던 링크가 의심되면 입장 코드도 함께 바꾸세요.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
-  clearSeats_(function () { return false; });
+  clearSeats_(function () { return false; }); waitClear_();
   ui.alert('자리를 모두 비웠습니다.');
 }
 
@@ -431,6 +435,7 @@ function getData(key) {
   if (hit) return hit;
   var out = data_(test);
   if (out.length < 95000) try { c.put(k, out, 60); } catch (e) {}
+  if (!test) try { pushCheck_(); } catch (e) {}
   return out;
 }
 // adm=true: 대의원 모드용 (숨긴 댓글·검토 대기 안건·확인 대기 공지까지, 표시만 붙여서). 조합원 응답(getData)에는 절대 안 씀
@@ -1955,7 +1960,7 @@ function 코드바꾸고모두재입장() {
   if (code.length < 4) return ui.alert('입장 코드는 4자 이상이어야 해요. 아무것도 바꾸지 않았어요.');
   if (code === gateCode_()) return ui.alert('지금과 같은 코드예요. 다른 코드를 적어 주세요.');
   sheet_(TAB.SETTINGS).getRange(CELL.GATE).setValue(code);
-  clearSeats_(function () { return false; });
+  clearSeats_(function () { return false; }); waitClear_();
   ui.alert('입장 코드를 바꾸고 자리를 모두 비웠어요.\n카톡 단톡방에 새 코드를 공지해 주세요. 예:\n\n[' + distName_() + ' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 ' + code + ' 를 넣어 주세요.');
 }
 
@@ -2210,7 +2215,7 @@ function admActions_() {
         comments: { reported: cm.filter(function (r) { return real(r, TAB.COMMENT) && (Number(r[5]) || 0) > 0 && str_(r[4]) !== '숨김'; }).length,
           hidden: cm.filter(function (r) { return real(r, TAB.COMMENT) && (str_(r[4]) === '숨김' || (Number(r[5]) || 0) >= HIDE_REPORTS); }).length },
         pendingNotice: rowsPad_(TAB.NEWS, 6).concat(rowsPad_(TAB.EVENT, 6)).filter(function (r) { return pending_(r[5]); }).length,
-        blocks: blockList_().length, test: countTest_(), gemini: !!geminiKey_(),
+        blocks: blockList_().length, test: countTest_(), gemini: !!geminiKey_(), wait: waitList_().length, waitWarn: WAIT.warn, push: pushCount_(),
         act: activity_(j, g.filter(function (r) { return real(r, TAB.GRIEV); }), is.filter(function (r) { return real(r, TAB.ISSUE); }), cm.filter(function (r) { return real(r, TAB.COMMENT); }))
       };
     },
@@ -2388,7 +2393,7 @@ function admActions_() {
       if (code === gateCode_()) throw new Error('지금과 같은 코드예요');
       if (code === testCode_()) throw new Error('대표 테스트 코드와 같은 코드는 쓸 수 없어요');
       withLock_(function () { sheet_(TAB.SETTINGS).getRange(CELL.GATE).setValue(code); _set = null; });
-      clearSeats_(function () { return false; });
+      clearSeats_(function () { return false; }); waitClear_();
       return code;
     },
     seatsIdle: function (a) {
@@ -2403,13 +2408,16 @@ function admActions_() {
         return { n: i + 1, last: r[2] instanceof Date ? Utilities.formatDate(r[2], TZ, 'yyyy-MM-dd') : '' };
       });
     },
+    waitList: function () { return waitList_(); },
+    waitOk: function (a) { return waitOk_(a.l); },
+    waitNo: function (a) { return waitNo_(a.l); },
     seatAuto: function (a) {
       var d = Number(a && a.days);
       if (SEAT_AUTO.indexOf(d) < 0) throw new Error('60·90·180일이나 끔 중에서 골라 주세요');
       PropertiesService.getScriptProperties().setProperty('seatIdleDays', String(d));
       return d;
     },
-    seatsAll: function () { var n = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length; clearSeats_(function () { return false; }); return n; },
+    seatsAll: function () { var n = rows_(TAB.SEATS, 3).filter(function (r) { return str_(r[0]); }).length; clearSeats_(function () { return false; }); waitClear_(); return n; },
     // ----- 소식·일정·대의원대회 -----
     rows: function (a) {
       var spec = ADM_TABS[a.tab];
@@ -2520,4 +2528,238 @@ function 대의원코드새로만들기() {
   var c = newAdminCode_();
   withLock_(function () { setAdminCode_(c); });
   ui.alert('새 대의원 코드', fmtAdm_(c) + '\n\n「설정」 B12 칸에도 적어 뒀어요 (아이폰 시트 앱에서도 보여요). 다시 보려면 그 칸이나 메뉴 → 대의원 코드 보기.', ui.ButtonSet.OK);
+}
+
+
+// =====================================================================
+//  자리 대기 (자리가 다 찼을 때) - 대의원이 승인하면 그 휴대폰이 들어옵니다
+// =====================================================================
+// 자리 수는 선거구 인원수 그대로. 다 찼는데 오래 안 쓴 자리도 없으면, 입장 코드가 맞는 새 휴대폰을 거절하지 않고 '대기'로 둡니다.
+// 대기에는 자리 지문(해시)과 그 주 월요일 날짜, 짧은 무작위 이름표(대의원 화면용)만 남깁니다. 누구인지는 알 수 없습니다.
+// 대기는 최대 WAIT.max건, WAIT.days일이 지나면 사라집니다. 거절한 휴대폰은 WAIT.days일 동안 다시 대기를 걸 수 없습니다.
+var WAIT = { max: 10, days: 7, warn: 3 };
+function waitGet_(name) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(name) || '[]'); } catch (e) { return []; } }
+function waitPut_(name, list) { PropertiesService.getScriptProperties().setProperty(name, JSON.stringify(list)); }
+function waitLive_(name) {   // 기한 지난 것은 빼고 돌려줌 (바뀌었으면 저장)
+  var t = today_(), l = waitGet_(name), k = l.filter(function (x) { return x && x.x && x.x >= t; });
+  if (k.length !== l.length) waitPut_(name, k);
+  return k;
+}
+function waitAdd_(token) {   // 자리 잠금(withLock_) 안에서만 부름. 항상 오류를 던져 앱에 상태를 알림
+  if (waitLive_('seatRej').some(function (x) { return x.h === token; })) throw new Error('WAIT_NO');
+  var l = waitLive_('seatWait');
+  if (l.some(function (x) { return x.h === token; })) throw new Error('WAIT');
+  if (l.length >= WAIT.max) throw new Error('FULL');
+  var lab = '', have = l.map(function (x) { return x.l; });
+  for (var i = 0; i < 5 && (!lab || have.indexOf(lab) >= 0); i++) lab = code_().replace('-', '').slice(0, 4);
+  l.push({ h: token, w: weekOf_(today_()), l: lab, x: addDays_(today_(), WAIT.days) });
+  waitPut_('seatWait', l);
+  throw new Error('WAIT');
+}
+function waitDrop_(token) { var l = waitGet_('seatWait'), k = l.filter(function (x) { return x.h !== token; }); if (k.length !== l.length) waitPut_('seatWait', k); }
+function waitClear_() { waitPut_('seatWait', []); waitPut_('seatRej', []); }
+function waitList_() { return waitLive_('seatWait').map(function (x) { return { l: x.l, week: x.w }; }); }
+// 승인: 빈 자리가 있으면 그 자리로, 없으면 가장 오래 안 쓴 자리를 넘겨줌 (자리 수는 그대로)
+function waitOk_(lab) {
+  return withLock_(function () {
+    var l = waitLive_('seatWait'), it = l.filter(function (x) { return x.l === str_(lab).toUpperCase(); })[0];
+    if (!it) throw new Error('그 대기는 이미 처리됐거나 기한이 지났어요. 새로고침해 주세요');
+    var s = sheet_(TAB.SEATS), last = s.getLastRow(), rows = last >= 2 ? s.getRange(2, 1, last - 1, 3).getValues() : [];
+    var have = rows.map(function (r) { return str_(r[0]); }).filter(String), d = weekDate_(), moved = false;
+    if (have.indexOf(it.h) < 0) {
+      if (have.length < cap_() || !cap_()) { s.appendRow([it.h, d, d]); hideOrder_(s); }
+      else {
+        var old = -1, oldT = Infinity;
+        rows.forEach(function (r, i) { if (!str_(r[0])) return; var t = r[2] instanceof Date ? r[2].getTime() : 0; if (t < oldT) { oldT = t; old = i; } });
+        s.getRange(old + 2, 1, 1, 3).setValues([[it.h, d, d]]); moved = true;
+      }
+    }
+    waitPut_('seatWait', l.filter(function (x) { return x !== it; }));
+    CacheService.getScriptCache().remove('seats');
+    return { moved: moved };
+  });
+}
+function waitNo_(lab) {
+  return withLock_(function () {
+    var l = waitLive_('seatWait'), it = l.filter(function (x) { return x.l === str_(lab).toUpperCase(); })[0];
+    if (!it) throw new Error('그 대기는 이미 처리됐거나 기한이 지났어요. 새로고침해 주세요');
+    waitPut_('seatWait', l.filter(function (x) { return x !== it; }));
+    var r = waitLive_('seatRej'); r.push({ h: it.h, x: addDays_(today_(), WAIT.days) }); waitPut_('seatRej', r.slice(-50));
+    return true;
+  });
+}
+// 대기 중인 휴대폰이 승인됐는지 가볍게 확인 (자리가 있으면 true, 아니면 WAIT/WAIT_NO/FULL 오류)
+function seatCheck(key) { gate_(key); return true; }
+
+// =====================================================================
+//  새 소식 알림 (홈 화면에 추가한 휴대폰, 무료 Web Push)
+// =====================================================================
+// - 돈이 드는 서비스는 쓰지 않습니다. 구글·애플·모질라의 무료 푸시 창구로 '내용 없는 신호'만 보내고,
+//   휴대폰이 「소통창구에 새 소식이 올라왔어요」라는 같은 문구만 띄웁니다. 글 내용은 보내지 않습니다.
+// - 받는 휴대폰 주소(푸시 주소)는 스크립트 속성에 따로 보관하고, 자리 지문과 연결하지 않습니다.
+// - VAPID 서명 열쇠는 처음 필요할 때 이 서버가 스스로 만들어 스크립트 속성에만 둡니다 (저장소·시트에 없음).
+// - 대의원이 앱에서 소식이나 안건을 새로 공개하면(시트에서 직접 공개로 바꿔도 다음 요청 때) 한 번 보냅니다.
+var PUSH = { perDay: 30, sub: 'https://talkbox-app.github.io/talkbox/', ttl: 86400 };
+var PUSH_ACTS = { rowSave: 1, noticeAdd: 1, issueSave: 1, issueShow: 1, grievToIssue: 1 };
+var PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]*\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com|android\.googleapis\.com)\/[A-Za-z0-9_\-:\/.%=+~]+$/;
+function pushOk_(ep) { return ep.length <= 900 && PUSH_HOST.test(ep); }
+function pushAud_(ep) { return /^(https:\/\/[^\/]+)/.exec(ep)[1]; }
+function pushKey() { return vapid_().pub; }
+function pushSub(key, ep) {
+  gate_(key);
+  throttle_('rate_push', 600);
+  ep = str_(ep);
+  if (!pushOk_(ep)) throw new Error('이 휴대폰은 알림을 받을 수 없어요');
+  var p = PropertiesService.getScriptProperties(), k = 'psub_' + sha256_('push:' + ep).slice(0, 20), all = p.getProperties();
+  var n = Object.keys(all).filter(function (x) { return x.indexOf('psub_') === 0; }).length;
+  if (!all[k] && n >= Math.max(200, cap_() * 5)) throw new Error('알림 받는 휴대폰이 너무 많아요. 대의원에게 알려 주세요');
+  p.setProperty(k, JSON.stringify({ e: ep, w: weekOf_(today_()), t: isTest_(key) ? 1 : 0 }));
+  return true;
+}
+function pushUnsub(key, ep) {
+  throttle_('rate_push', 600);
+  ep = str_(ep);
+  if (!pushOk_(ep)) return false;
+  PropertiesService.getScriptProperties().deleteProperty('psub_' + sha256_('push:' + ep).slice(0, 20));
+  return true;
+}
+function pushSubs_(onlyTest) {
+  var all = PropertiesService.getScriptProperties().getProperties(), out = [];
+  Object.keys(all).forEach(function (k) { if (k.indexOf('psub_') !== 0) return; try { var o = JSON.parse(all[k]); o.k = k; if (!onlyTest || o.t) out.push(o); } catch (e) {} });
+  return out;
+}
+function pushCount_() { return pushSubs_(false).filter(function (o) { return !o.t; }).length; }
+// 지금 공개된 소식 수와 공개 안건 번호 (테스트 줄 제외)
+function pushNow_() {
+  var n = rowsPad_(TAB.NEWS, 6).filter(function (r) { return str_(r[2]) && !pending_(r[5]); }).length;
+  var i = rowsT_(TAB.ISSUE, 8, false).filter(function (r) { return str_(r[0]) && str_(r[3]) && str_(r[5]) === '공개'; }).map(function (r) { return str_(r[0]).toUpperCase(); });
+  return { n: n, i: i.slice(-400) };
+}
+function pushCheck_() {
+  var p = PropertiesService.getScriptProperties(), now = pushNow_(), raw = p.getProperty('pushSeen');
+  if (raw === JSON.stringify(now)) return null;
+  var fresh = withLock_(function () {
+    var old = null; try { old = JSON.parse(p.getProperty('pushSeen') || 'null'); } catch (e) {}
+    p.setProperty('pushSeen', JSON.stringify(now));
+    if (!old || !Array.isArray(old.i)) return false;   // 처음에는 기준만 잡음
+    return now.n > old.n || now.i.some(function (x) { return old.i.indexOf(x) < 0; });
+  });
+  return fresh ? pushSend_(false) : null;
+}
+function pushSend_(onlyTest) {
+  var p = PropertiesService.getScriptProperties(), subs = pushSubs_(onlyTest);
+  if (!subs.length) return { sent: 0, ok: 0 };
+  if (!onlyTest) {
+    var dk = 'pushDay_' + today_(), used = Number(p.getProperty(dk) || 0);
+    if (used >= PUSH.perDay) return { sent: 0, ok: 0, cap: 1 };
+    p.setProperty(dk, String(used + 1));
+    var yk = 'pushDay_' + addDays_(today_(), -1); if (p.getProperty(yk)) p.deleteProperty(yk);
+  }
+  var keys = vapid_(), jw = {}, ok = 0, gone = 0;
+  var reqs = subs.map(function (o) { var aud = pushAud_(o.e); if (!jw[aud]) jw[aud] = pushJwt_(aud, keys); return pushReq_(o.e, jw[aud], keys.pub); });
+  for (var i = 0; i < reqs.length; i += 50) {
+    UrlFetchApp.fetchAll(reqs.slice(i, i + 50)).forEach(function (r, j) {
+      var c = r.getResponseCode();
+      if (c >= 200 && c < 300) ok++;
+      else if (c === 404 || c === 410) { p.deleteProperty(subs[i + j].k); gone++; }
+    });
+  }
+  p.setProperty('pushLast', JSON.stringify({ d: today_(), sent: subs.length, ok: ok, gone: gone }));
+  return { sent: subs.length, ok: ok, gone: gone };
+}
+function pushReq_(ep, jwt, pub) {
+  return { url: ep, method: 'post', payload: '', contentType: 'application/octet-stream', muteHttpExceptions: true, followRedirects: false,
+    headers: { TTL: String(PUSH.ttl), Urgency: 'normal', Topic: 'sotong8news', Authorization: 'vapid t=' + jwt + ', k=' + pub } };
+}
+// 테스트 코드 전용 점검: 서명이 맞는지 푸시 창구에 가짜 주소로 물어보고, 테스트 모드에서 켠 휴대폰에만 알림을 보냄
+function pushProbe(key) {
+  if (!isTest_(key)) throw new Error('NEED_CODE');
+  throttle_('rate_probe', 30);
+  var keys = vapid_(), aud = 'https://fcm.googleapis.com', jwt = pushJwt_(aud, keys);
+  var q = pushReq_(aud + '/fcm/send/sotong8-probe-invalid-token', jwt, keys.pub), u = q.url; delete q.url;
+  var r = UrlFetchApp.fetch(u, q);
+  return { code: r.getResponseCode(), body: String(r.getContentText()).slice(0, 160), pub: keys.pub, jwt: jwt, test: pushSend_(true) };
+}
+
+// ---- VAPID (ES256 = P-256 타원곡선 서명). Apps Script에 없어서 직접 계산합니다 ----
+var EC_ = null;
+function ec_() {
+  if (EC_) return EC_;
+  var B = BigInt;
+  EC_ = { p: B('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+    n: B('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    G: [B('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), B('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'), B(1)],
+    Z: B(0), O: B(1), T: B(2), H: B(3), F: B(4), E: B(8) };
+  return EC_;
+}
+function ecMod_(a, m) { var r = a % m; return r < ec_().Z ? r + m : r; }
+function ecInv_(a, m) {
+  var c = ec_(), lm = c.O, hm = c.Z, low = ecMod_(a, m), high = m;
+  while (low > c.O) { var r = high / low, nm = hm - lm * r, nw = high - low * r; hm = lm; high = low; lm = nm; low = nw; }
+  return ecMod_(lm, m);
+}
+function ecDbl_(P) {
+  var c = ec_(), p = c.p; if (!P || P[1] === c.Z) return null;
+  var X = P[0], Y = P[1], Zz = P[2], d = Zz * Zz % p, g = Y * Y % p, b = X * g % p;
+  var al = c.H * ecMod_(X - d, p) % p * ((X + d) % p) % p;
+  var X3 = ecMod_(al * al - c.E * b, p), Z3 = ecMod_((Y + Zz) * (Y + Zz) - g - d, p), Y3 = ecMod_(al * ecMod_(c.F * b - X3, p) - c.E * (g * g % p), p);
+  return [X3, Y3, Z3];
+}
+function ecAdd_(P, Q) {
+  var c = ec_(), p = c.p; if (!P) return Q; if (!Q) return P;
+  var z1 = P[2] * P[2] % p, z2 = Q[2] * Q[2] % p, u1 = P[0] * z2 % p, u2 = Q[0] * z1 % p;
+  var s1 = P[1] * Q[2] % p * z2 % p, s2 = Q[1] * P[2] % p * z1 % p, h = ecMod_(u2 - u1, p), r = ecMod_(s2 - s1, p);
+  if (h === c.Z) return r === c.Z ? ecDbl_(P) : null;
+  var hh = h * h % p, hhh = h * hh % p, v = u1 * hh % p;
+  var X3 = ecMod_(r * r - hhh - c.T * v, p), Y3 = ecMod_(r * ecMod_(v - X3, p) - s1 * hhh, p), Z3 = P[2] * Q[2] % p * h % p;
+  return [X3, Y3, Z3];
+}
+function ecMul_(k, P) { var R = null, bits = k.toString(2); for (var i = 0; i < bits.length; i++) { R = ecDbl_(R); if (bits.charAt(i) === '1') R = ecAdd_(R, P); } return R; }
+function ecAff_(P) { var p = ec_().p, zi = ecInv_(P[2], p), z2 = zi * zi % p; return [P[0] * z2 % p, P[1] * z2 % p * zi % p]; }
+function ecHex_(x) { var h = x.toString(16); while (h.length < 64) h = '0' + h; return h; }
+function ecRand_() {   // 1..n-1 무작위 (자바 SecureRandom 기반 UUID 여러 개를 SHA-256으로 섞음)
+  var c = ec_(), x = c.Z;
+  while (x === c.Z) x = ecMod_(BigInt('0x' + sha256_(Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid())), c.n - c.O) + c.O;
+  return x;
+}
+function hexBytes_(h) { var o = []; for (var i = 0; i < h.length; i += 2) o.push(parseInt(h.substr(i, 2), 16)); return o; }
+function b64u_(bytes) {
+  var A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', o = '';
+  for (var i = 0; i < bytes.length; i += 3) {
+    var a = bytes[i] & 255, b = i + 1 < bytes.length ? bytes[i + 1] & 255 : -1, d = i + 2 < bytes.length ? bytes[i + 2] & 255 : -1;
+    o += A.charAt(a >> 2) + A.charAt(((a & 3) << 4) | (b < 0 ? 0 : b >> 4));
+    if (b >= 0) o += A.charAt(((b & 15) << 2) | (d < 0 ? 0 : d >> 6));
+    if (d >= 0) o += A.charAt(d & 63);
+  }
+  return o;
+}
+function b64uStr_(s) { var o = []; for (var i = 0; i < s.length; i++) o.push(s.charCodeAt(i) & 255); return b64u_(o); }
+function vapid_() {
+  var p = PropertiesService.getScriptProperties(), d = p.getProperty('vapidD'), pub = p.getProperty('vapidP');
+  if (d && pub) return { d: d, pub: pub };
+  return withLock_(function () {
+    d = p.getProperty('vapidD'); pub = p.getProperty('vapidP');
+    if (d && pub) return { d: d, pub: pub };
+    var k = ecRand_(), Q = ecAff_(ecMul_(k, ec_().G));
+    d = ecHex_(k); pub = b64u_([4].concat(hexBytes_(ecHex_(Q[0]) + ecHex_(Q[1]))));
+    p.setProperty('vapidD', d); p.setProperty('vapidP', pub);
+    return { d: d, pub: pub };
+  });
+}
+function ecSign_(msg, dHex) {
+  var c = ec_(), e = BigInt('0x' + sha256_(msg)), d = BigInt('0x' + dHex), r = c.Z, s = c.Z;
+  while (r === c.Z || s === c.Z) {
+    var k = ecRand_(), R = ecAff_(ecMul_(k, c.G));
+    r = R[0] % c.n; s = ecInv_(k, c.n) * ((e + r * d) % c.n) % c.n;
+  }
+  return hexBytes_(ecHex_(r) + ecHex_(s));
+}
+function pushJwt_(aud, keys) {
+  var ck = 'vjwt_' + sha256_(aud + keys.pub).slice(0, 16), c = CacheService.getScriptCache(), hit = c.get(ck);
+  if (hit) return hit;
+  var head = b64uStr_(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  var body = b64uStr_(JSON.stringify({ aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: PUSH.sub }));
+  var jwt = head + '.' + body + '.' + b64u_(ecSign_(head + '.' + body, keys.d));
+  try { c.put(ck, jwt, SIX_HOURS); } catch (e) {}
+  return jwt;
 }
