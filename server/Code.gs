@@ -63,6 +63,7 @@ var CELL = {
   NEXT_URL: 'B6',  // 예전 링크로 들어온 사람을 보낼 새 앱 주소
   GEMINI_KEY: 'B8', // 공지 사진 읽기용 Gemini API 키 (스크립트 속성 GEMINI_API_KEY 가 있으면 그쪽을 먼저 씀)
   TEST: 'B11',     // 대표 테스트 코드 (이 코드로 들어오면 자리를 안 쓰고, 쓴 글은 남에게 안 보임)
+  ADMIN: 'B12',    // 대의원 코드 (보기용 칸. 서버 기준은 스크립트 속성 adminCode. 손으로 고치거나 지우면 새 무작위 코드로 바뀜)
   DIST: 'B10'      // 선거구 이름 (비워 두면 '8선거구'). 다른 선거구가 복사해 쓸 때 [처음 설정] 메뉴로 적음
 };
 
@@ -1112,6 +1113,7 @@ function styleSettings_(s) {
     [CELL.CAP, '선거구 인원수', '앱을 쓸 수 있는 휴대폰 수예요. 사람이 늘거나 줄면 바꿔 주세요. 비워 두면 제한이 없어요.'],
     [CELL.NEXT_URL, '새 앱 주소 (예전 링크 안내)', '예전 링크로 들어온 사람을 이 주소로 안내해요. https:// 로 시작하는 앱 주소를 적어요. 비워 두면 예전 링크에서 예전 화면이 열려요.'],
     [CELL.TEST, '대표 테스트 코드', '대표만 아는 테스트용 코드예요. 앱 입장 화면에 넣으면 실제 앱을 써 볼 수 있어요. 자리를 쓰지 않고, 쓴 글은 [테스트] 표시가 붙어 다른 사람에게 안 보여요. 다 써 본 뒤 메뉴 → 테스트 기록 모두 지우기.'],
+    [CELL.ADMIN, '대의원 코드', '앱 대의원 모드 코드. 시트를 남과 공유하지 마세요. 보기용 칸이에요: 지우거나 다른 글자를 넣으면 새 무작위 코드로 바뀌고, 들어와 있던 대의원 모드는 모두 나가져요.'],
     [CELL.DIST, '선거구 이름', '앱 제목·안내 문구·카톡 문구·알림 메일에 쓰는 이름이에요. 비워 두면 8선거구. 다른 선거구가 복사해 쓸 때 [처음 설정] 메뉴로 적어요.'],
     [CELL.GEMINI_KEY, 'Gemini API 키 (공지 사진 읽기)', '공지 사진을 읽을 때 쓰는 키예요. aistudio.google.com → Get API key 에서 무료로 만들어 여기에 붙여 넣어요. 시트를 공유받은 사람은 이 칸을 볼 수 있어요. 더 안전한 방법(스크립트 속성)은 사용법 탭에 있어요.']
   ];
@@ -1283,7 +1285,7 @@ function drawHelp_(s) {
   r(CELL.CAP + ' 선거구 인원수', '앱을 쓸 수 있는 휴대폰 수. 인원이 바뀌면 고쳐요. 자리가 다 차면 새 휴대폰은 못 들어와요 (메뉴의 자리 비우기로 정리).');
   r(CELL.NEXT_URL + ' 새 앱 주소', '예전 링크(구글 주소)로 들어온 사람을 안내할 새 앱 주소. https:// 로 시작. 비워 두면 예전 링크에서 예전 화면이 열려요.');
   r(CELL.GEMINI_KEY + ' Gemini API 키', '공지 사진 읽기에 쓰는 키. 아래 [공지 사진 읽기] 순서대로 만들어 붙여 넣어요. 이 칸은 시트를 공유받은 사람도 볼 수 있어요.');
-  r('다른 칸', CELL.GATE + ', ' + CELL.CAP + ', ' + CELL.NEXT_URL + ', ' + CELL.GEMINI_KEY + ', ' + CELL.DIST + ', ' + CELL.TEST + ' 말고는 서버가 읽지 않아요. 메모로 써도 돼요.');
+  r('다른 칸', CELL.GATE + ', ' + CELL.CAP + ', ' + CELL.NEXT_URL + ', ' + CELL.GEMINI_KEY + ', ' + CELL.DIST + ', ' + CELL.TEST + ', ' + CELL.ADMIN + ' 말고는 서버가 읽지 않아요. 메모로 써도 돼요.');
 
   h('메뉴 [소통창구 관리]');
   r('시트 보기 좋게 정리하기', '제목, 색깔, 드롭다운, 탭 순서를 다시 정리하고 홈·사용법 탭을 새로 그려요. 여러 번 눌러도 글은 지워지지 않아요.');
@@ -1295,6 +1297,7 @@ function drawHelp_(s) {
   r('자리 차단', '문제가 된 댓글(C번호)이나 안건 제안(A번호)을 적으면, 그 글을 쓴 휴대폰 자리가 글·댓글·공감·신고를 못 하게 막아요. 누구인지는 대의원도 알 수 없어요. 고충(G번호)은 블라인드를 지키려고 차단 표식을 남기지 않아요.');
   r('차단 풀기', '차단할 때 적었던 글 번호를 골라 풀어요.');
   r(CELL.TEST + ' 대표 테스트 코드', '앱 입장 화면에 넣으면 테스트 모드(노란 띠)로 들어가요. 자리를 안 쓰고, 쓴 고충·안건·댓글·되찾기 기록에 [테스트] 표시가 붙어 다른 사람·알림 메일·카톡 문구·숫자에 안 나와요. 차단·코드 바꾸기도 테스트 자리로만 시험돼요. 입장 코드(B1)를 바꿔도 그대로예요.');
+  r(CELL.ADMIN + ' 대의원 코드', '앱 대의원 모드 코드(20자). 서버 기준은 스크립트 속성이고 이 칸은 보기용이에요. 칸을 지우거나 다른 글자를 넣으면 새 무작위 코드로 바뀌고 들어와 있던 대의원 모드는 모두 나가져요 (폰을 잃어버렸을 때). 손으로 적은 값을 코드로 쓰지는 않아요. 시트를 남과 공유하지 마세요.');
   r('대의원 모드 (앱에서 관리)', '앱 홈 맨 아래 「대의원」이나 입장 화면에 대의원 코드(20자)를 넣으면 들어가요. 고충 답변, 안건 승인·합치기, 댓글 숨기기, 차단, 입장 코드 바꾸기, 소식·일정·대의원대회 기록, 공지 사진 읽기를 앱에서 할 수 있어요. 코드는 메뉴 → 대의원 코드 보기 (시트에는 안 적혀요).');
   r('대의원 코드 새로 만들기', '코드가 샜거나 폰을 잃어버렸을 때 눌러요. 대의원 모드로 들어와 있던 폰이 모두 나가져요.');
   r('테스트 기록 모두 지우기', '[테스트] 표시가 붙은 줄만 지워요 (진짜 글은 그대로). 지우기 전에 몇 줄인지 물어봐요.');
@@ -1937,7 +1940,7 @@ function 테스트코드새로만들기() {
 // =====================================================================
 //  대의원 모드 (앱에서 관리하기)
 // =====================================================================
-// 대의원 코드(20자)는 스크립트 속성 adminCode 에만 있어요 (시트에 적지 않음). 메뉴 [대의원 코드 보기 / 새로 만들기].
+// 대의원 코드(20자)의 기준은 스크립트 속성 adminCode. 「설정」 B12 칸은 보기용 (손으로 바꾸면 새 무작위 코드로 바뀜). 메뉴 [대의원 코드 보기 / 새로 만들기].
 // 앱은 코드를 한 번만 보내고, 12시간짜리 세션 표(토큰)를 받아 씁니다. 서버에는 토큰의 해시만 남아요.
 // 코드를 새로 만들면 모든 세션이 바로 끊겨요. 틀린 코드 5번마다 잠금이 15분 → 1시간 → 6시간 → 24시간으로 길어져요.
 // 대의원 모드도 자리 코드·차단용 표식·확인코드는 보여 주지 않아요 (누가 썼는지는 대의원도 모름).
@@ -1959,6 +1962,49 @@ function setAdminCode_(code) {
   p.setProperty('adminGen', String(admGen_() + 1));   // 예전 세션 모두 무효
   p.deleteProperty('admS');
   p.deleteProperty('admL');
+  admCellWrite_(code);
+}
+// 「설정」 B12 대의원 코드 칸 (아이폰 시트 앱에는 직접 만든 메뉴가 안 보여서, 칸으로도 볼 수 있게 함)
+// 서버 기준은 언제나 스크립트 속성 adminCode. 칸은 보여 주기만 해요. 앱 응답에는 절대 넣지 않아요.
+// 칸이 속성과 다르면(손으로 고침·지움·시트 복사) 그 값은 쓰지 않고, 새 무작위 코드를 만들어 칸에 적고 모든 대의원 로그인을 끊어요.
+//  → 칸을 지우거나 아무 글자나 넣으면 = 대의원 코드 새로 만들기 (폰 분실·코드 샘 때 아이폰에서도 가능).
+function admCellWrite_(code) {
+  var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS);
+  if (!s) return;
+  var b = s.getRange(CELL.ADMIN), row = b.getRow();
+  if (!str_(s.getRange(row, 1).getValue())) s.getRange(row, 1).setValue('대의원 코드');
+  s.getRange(row, 3).setValue('앱 대의원 모드 코드. 시트를 남과 공유하지 마세요');
+  b.setValue(code ? fmtAdm_(code) : '');
+  admProps_().setProperty('admCellV', '1');
+}
+// 칸과 속성을 맞춰요. 바꿨으면 true. (잠금 안에서 부르세요)
+function admSync_() {
+  var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS);
+  if (!s) return false;
+  var want = admCode_(), cell = normAdm_(s.getRange(CELL.ADMIN).getValue());
+  if (want && cell === want) return false;
+  if (!want && !cell) return false;                                   // 아직 대의원 코드가 없는 새 시트
+  if (want && !admProps_().getProperty('admCellV')) { admCellWrite_(want); return false; }   // 처음 한 번: 지금 코드를 칸에 적기
+  setAdminCode_(newAdminCode_());                                     // 손으로 고침·지움·복사된 시트 → 새 코드
+  return true;
+}
+function admSyncIfNeeded_() {
+  var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS);
+  if (!s) return false;
+  var want = admCode_(), cell = normAdm_(s.getRange(CELL.ADMIN).getValue());
+  if (want && cell === want) return false;
+  return withLock_(admSync_);
+}
+// 시트에서 B12 칸을 고치면 바로 새 코드로 바꿔요 (단순 트리거: 권한 허락 없이 아이폰 앱에서도 동작)
+function onEdit(e) {
+  try {
+    if (!e || !e.range) return;
+    var r = e.range, sh = r.getSheet();
+    if (sh.getName() !== TAB.SETTINGS) return;
+    var row = sh.getRange(CELL.ADMIN).getRow();
+    if (r.getRow() > row || r.getLastRow() < row || r.getColumn() > 2 || r.getLastColumn() < 2) return;
+    if (withLock_(admSync_)) e.source.toast('대의원 코드를 새로 만들었어요. 들어와 있던 대의원 모드는 모두 나가졌어요. 새 코드는 B12 칸에 있어요.', '대의원 코드', 8);
+  } catch (err) {}
 }
 function admSessions_() { try { return JSON.parse(admProps_().getProperty('admS') || '[]'); } catch (e) { return []; } }
 // 처음 한 번만: 대의원 코드가 아직 없을 때, 대표 테스트 코드를 아는 사람이 코드를 정해 둘 수 있어요 (그 뒤로는 거절).
@@ -1971,6 +2017,7 @@ function adminSetup(testKey, code) {
 function adminLogin(code) {
   code = normAdm_(code);
   return withLock_(function () {
+    admSync_();
     var p = admProps_(), want = admCode_(), now = Date.now();
     var st = JSON.parse(p.getProperty('admL') || '{"n":0,"l":0,"u":0}');
     if (st.u > now) throw new Error('ADMLOCK:' + Math.ceil((st.u - now) / 60000));
@@ -1993,6 +2040,7 @@ function adminLogin(code) {
 function admCheck_(tok) {
   tok = str_(tok);
   if (!/^[0-9a-f]{64}$/.test(tok)) throw new Error('ADM_NEED');
+  admSyncIfNeeded_();
   var h = sha256_('adm:' + tok), g = admGen_(), now = Date.now();
   if (!admSessions_().some(function (x) { return x.h === h && x.e > now && x.g === g; })) throw new Error('ADM_NEED');
   return h;
@@ -2257,7 +2305,8 @@ function admActions_() {
   };
 }
 function 대의원코드보기() {
-  var ui = SpreadsheetApp.getUi(), c = admCode_();
+  var ui = SpreadsheetApp.getUi(), renewed = admSyncIfNeeded_(), c = admCode_();
+  if (renewed) ui.alert('「설정」 B12 대의원 코드 칸이 손으로 바뀌어 있어서 새 코드로 바꿨어요.');
   if (!c) return ui.alert('아직 대의원 코드가 없어요. 메뉴 → 대의원 코드 새로 만들기를 눌러 주세요.');
   ui.alert('대의원 코드', fmtAdm_(c) + '\n\n앱 입장 화면이나 홈 맨 아래 「대의원」에 넣으면 대의원 모드로 들어가요 (12시간 유지).\n다른 사람에게 보이지 않게 조심하세요. 샜으면 [대의원 코드 새로 만들기].', ui.ButtonSet.OK);
 }
@@ -2266,5 +2315,5 @@ function 대의원코드새로만들기() {
   if (ui.alert('대의원 코드를 새로 만들까요?', '지금 대의원 모드로 들어와 있는 모든 휴대폰이 바로 나가져요.', ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
   var c = newAdminCode_();
   withLock_(function () { setAdminCode_(c); });
-  ui.alert('새 대의원 코드', fmtAdm_(c) + '\n\n이 코드는 시트에 적히지 않아요. 다시 보려면 메뉴 → 대의원 코드 보기.', ui.ButtonSet.OK);
+  ui.alert('새 대의원 코드', fmtAdm_(c) + '\n\n「설정」 B12 칸에도 적어 뒀어요 (아이폰 시트 앱에서도 보여요). 다시 보려면 그 칸이나 메뉴 → 대의원 코드 보기.', ui.ButtonSet.OK);
 }
