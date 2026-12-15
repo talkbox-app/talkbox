@@ -155,7 +155,7 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub'];
 function doPost(e) {
   var out;
   try {
@@ -2408,6 +2408,8 @@ function admActions_() {
         return { n: i + 1, last: r[2] instanceof Date ? Utilities.formatDate(r[2], TZ, 'yyyy-MM-dd') : '' };
       });
     },
+    pushSub: function (a) { return pushStore_(a.ep, 0); },
+    pushUnsub: function (a) { return pushDrop_(a.ep); },
     waitList: function () { return waitList_(); },
     waitOk: function (a) { return waitOk_(a.l); },
     waitNo: function (a) { return waitNo_(a.l); },
@@ -2608,12 +2610,22 @@ function pushKey() { return vapid_().pub; }
 function pushSub(key, ep) {
   gate_(key);
   throttle_('rate_push', 600);
+  return pushStore_(ep, isTest_(key) ? 1 : 0);
+}
+// 알림 주소 저장 (자리와 연결하지 않음). 조합원은 pushSub, 대의원 모드는 admin 'pushSub'로 들어와요
+function pushStore_(ep, t) {
   ep = str_(ep);
   if (!pushOk_(ep)) throw new Error('이 휴대폰은 알림을 받을 수 없어요');
   var p = PropertiesService.getScriptProperties(), k = 'psub_' + sha256_('push:' + ep).slice(0, 20), all = p.getProperties();
   var n = Object.keys(all).filter(function (x) { return x.indexOf('psub_') === 0; }).length;
   if (!all[k] && n >= Math.max(200, cap_() * 5)) throw new Error('알림 받는 휴대폰이 너무 많아요. 대의원에게 알려 주세요');
-  p.setProperty(k, JSON.stringify({ e: ep, w: weekOf_(today_()), t: isTest_(key) ? 1 : 0 }));
+  p.setProperty(k, JSON.stringify({ e: ep, w: weekOf_(today_()), t: t ? 1 : 0 }));
+  return true;
+}
+function pushDrop_(ep) {
+  ep = str_(ep);
+  if (!pushOk_(ep)) return false;
+  PropertiesService.getScriptProperties().deleteProperty('psub_' + sha256_('push:' + ep).slice(0, 20));
   return true;
 }
 function pushUnsub(key, ep) {
@@ -2762,4 +2774,10 @@ function pushJwt_(aud, keys) {
   var jwt = head + '.' + body + '.' + b64u_(ecSign_(head + '.' + body, keys.d));
   try { c.put(ck, jwt, SIX_HOURS); } catch (e) {}
   return jwt;
+}
+
+// 권한 점검용 (편집기에서 실행): 외부 요청 권한 동의 창을 띄우고, 응답 코드와 실행 계정을 로그에 남김
+function authProbe() {
+  var r = UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
+  Logger.log('code=' + r.getResponseCode() + ' user=' + Session.getEffectiveUser().getEmail());
 }
