@@ -38,7 +38,7 @@ sw.addEventListener('controllerchange',function(){if(!had){had=true;return}if(wi
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
 if(m){id=m[1];try{localStorage.setItem('srv8',id)}catch(e){}}else if(/^[A-Za-z0-9_-]{20,}$/.test(sv)&&((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true))id=sv;/* 기억한 서버는 홈 화면 앱으로 열 때만 씁니다. 주소만 있는 링크는 늘 8선거구 */
 if(id&&DEF&&DEF.indexOf('/s/'+id+'/')<0){window.SOTONG_API='https://script.google.com/macros/s/'+id+'/exec';
-/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8|recTip8|rkk8|rkp8|adm8|data8|dist8|mode8|mineT8|mineN8|likedT8|likedN8)$/,sfx='@'+id.slice(-12);
+/* 선거구마다 저장 칸을 나눠 8선거구 기록과 섞이지 않게 합니다 */var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^(seat8|seatNew8|gate8|mine8|liked8|inst8|ping8|rk8|sent8|sentI8|mockbk8|recTip8|recSaved8|recBkOk8|rkk8|rkp8|adm8|data8|dist8|mode8|mineT8|mineN8|likedT8|likedN8)$/,sfx='@'+id.slice(-12);
 P.getItem=function(k){return g.call(this,this===localStorage&&K.test(k)?k+sfx:k)};P.setItem=function(k,v){return st.call(this,this===localStorage&&K.test(k)?k+sfx:k,v)};P.removeItem=function(k){return rm.call(this,this===localStorage&&K.test(k)?k+sfx:k)}}})();</script>
 
 <!-- 외부 글꼴(CDN)은 쓰지 않아요: 접속 기록이 제3자에게 남지 않게 휴대폰 기본 글꼴만 씁니다 -->
@@ -282,6 +282,7 @@ button.ak,.sect .ak,.cm .ak,.ak{color:var(--am)!important}.ak .shd,.hidtag .shd{
 <div class="list" id="hIssues"><div class="sk"></div><div class="sk"></div></div>
 <div id="hNews"></div>
 <p style="text-align:center;margin:28px 0 8px"><button id="mySeat" style="font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;min-height:36px">내 자리 코드 보기</button><button id="admGo" style="font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;min-height:36px;margin-left:18px">대의원</button><button id="leaveGo" style="font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;min-height:36px;margin-left:18px">나가기</button></p>
+<p style="text-align:center;margin:0 0 12px"><button id="recHome" style="font-size:13px;color:var(--mute);min-height:36px;padding:0 8px">🔑 되찾기 링크 저장하기</button></p>
 </section>
 
 <section id="v-issues" hidden>
@@ -503,6 +504,7 @@ function openPage(tool,html){$('#pageTool').innerHTML=tool||'';$('#pageBody').in
 function closePage(){openId=null;$('#page').hidden=true;document.body.style.overflow=''}
 $('#pageBack').addEventListener('click',closePage);
 $('#mySeat').addEventListener('click',function(){showSeat(false)});
+$('#recHome').addEventListener('click',function(){sendRecover(this)});drawRecHome();setTimeout(bkPre,2500);
 $('#admGo').addEventListener('click',function(){admLogin()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('#page').hidden)closePage()});
 function openIssue(id){var i=issueById(id);if(!i)return toast('없거나 내려진 안건이에요');openId=id;openPage(D.url?'<button class="share" id="share">링크 복사</button>':'',issueHtml(i))}
@@ -652,7 +654,7 @@ $('#calPrev').addEventListener('click',function(){moveMonth(-1)});
 $('#calNext').addEventListener('click',function(){moveMonth(1)});
 
 /* ---------- 시작 ---------- */
-function drawAll(){drawHome();drawIssues();drawCal()}
+function drawAll(){drawHome();drawIssues();drawCal();drawRecHome()}
 /* 대표 테스트 코드로 들어오면 노란 띠 (쓴 글은 남에게 안 보임) */
 function testBar(on){var b=document.getElementById('testBar');if(on&&!b){b=document.createElement('div');b.id='testBar';b.setAttribute('role','status');b.textContent='테스트 모드 · 다른 사람에게 안 보여요';document.body.appendChild(b)}else if(!on&&b)b.remove();document.documentElement.classList.toggle('testmode',!!on)}
 function load(){if(ADM)return admLoad();return api('getData').then(function(s){D=JSON.parse(s);LAST_LOAD=Date.now();modeSwap(!!D.test);document.documentElement.classList.remove('stale');ls.set('data8',{g:GATE,s:s});if(D.dist&&D.dist!==ls.get('dist8','')){ls.set('dist8',D.dist);applyDist(D.dist)}testBar(!!D.test);if(D.today)TODAY=D.today;if(API)D.url=location.href.split(/[?#]/)[0];drawAll();ping()})}
@@ -746,14 +748,30 @@ function askPin(o){return new Promise(function(res){var w=document.createElement
   w.addEventListener('keydown',function(e){if(e.key==='Enter')go();if(e.key==='Escape')done(null)})})}
 function setPin(R){return new Promise(function(res){var keys=null;askPin({title:'되찾기 비밀번호 정하기',body:'링크를 누가 보게 돼도 이 숫자가 없으면 못 열어요. 서버와 대의원은 이 숫자를 몰라요. 잊으면 되찾을 수 없으니 꼭 기억해 두세요.',confirm:true,yes:'정하기',
   verify:function(pin){return pinKeys(R,pin).then(function(k){keys=k;return{ok:true}})}}).then(function(pin){if(!pin||!keys)return res(false);ls.set('rkk8',keys.raw);ls.set('rkp8',keys.proof);res(true)})})}
-function shareRec(R){var txt='['+DIST+' 소통창구] 내 기록 되찾기 링크\n로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크와 내가 정한 비밀번호(숫자)로 언제든 되찾을 수 있어요.\n'+REC_LOCK+' 비밀번호는 여기 적지 마세요.\n'+recLink(R),msg='복사했어요. 카톡 나와의 채팅에 붙여 넣어 저장해 두세요';
-  if(navigator.share&&MOBILE)navigator.share({text:txt}).then(function(){toast('나와의 채팅에 저장했으면 끝이에요')},function(e){if(!e||e.name!=='AbortError')copy(txt,msg)});else copy(txt,msg)}
+function recText(R){return '['+DIST+' 소통창구] 내 기록 되찾기 링크\n로그인이 없어서 폰을 바꾸거나 다른 브라우저로 열면 내 글 기록이 사라져요. 이 링크와 내가 정한 비밀번호(숫자)로 언제든 되찾을 수 있어요.\n'+REC_LOCK+' 비밀번호는 여기 적지 마세요.\n'+recLink(R)}
+var REC_COPY_MSG='복사했어요. 카톡 나와의 채팅에 붙여 넣어 저장해 두세요';
+function recMarkSaved(){ls.set('recSaved8',1);drawRecHome()}
+/* 누르는 순간 바로 공유 창을 띄웁니다. 서버 저장을 먼저 기다리면 휴대폰(특히 아이폰)이 '누른 동작'으로 보지 않아 공유 창이 안 뜨거나 늦게 떠요 */
+function shareRec(R){var txt=recText(R);
+  if(navigator.share&&MOBILE){var p;try{p=navigator.share({text:txt})}catch(e){copy(txt,REC_COPY_MSG);recMarkSaved();return}
+    p.then(function(){recMarkSaved();toast('나와의 채팅에 저장했으면 끝이에요')},function(e){if(!e||e.name!=='AbortError'){copy(txt,REC_COPY_MSG);recMarkSaved()}})}
+  else{copy(txt,REC_COPY_MSG);recMarkSaved()}}
+/* 서버에 맡기기는 뒤에서 해요. 실패하면 알려 주고, 다음에 화면을 열 때 다시 맡깁니다 */
+var BKQ=null;function bkNow(){if(BKQ)return BKQ;BKQ=bkSave().then(function(ok){BKQ=null;if(ok)ls.set('recBkOk8',1);return ok},function(e){BKQ=null;ls.set('recBkOk8',0);
+  if(e&&e.message==='PIN_MISMATCH'){ls.set('rkk8','');ls.set('rkp8','');toast('저장된 비밀번호와 달라요. 비밀번호를 다시 정해 주세요')}else toast('되찾기 링크를 서버에 맡기지 못했어요. 연결을 확인하고 잠시 뒤 다시 눌러 주세요');throw e});BKQ.then(null,function(){});return BKQ}
+/* 미리 맡기기: 앱을 열 때, 그리고 기록이 바뀔 때 */
+function bkPre(){if(ls.get('rk8','')&&ls.get('rkk8','')&&ls.get('rkp8',''))bkNow().then(null,function(){})}
+/* 처음 비밀번호를 정한 뒤에는 '누른 동작'이 끝나 있을 수 있어, 한 번 더 누르는 창을 보여 줘요 */
+function recReady(R){var w=document.createElement('div');w.className='mdl';w.id='recReady';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+  w.innerHTML='<div class="box"><h2>준비됐어요</h2><p>아래 버튼을 누르면 공유 창이 떠요. <b>카카오톡 → 나와의 채팅</b>을 골라 저장해 두세요.</p><div class="row"><button class="btn gray" data-a="c">링크 복사</button><button class="btn" data-a="s">'+(navigator.share&&MOBILE?'카톡으로 보내기':'링크 복사하기')+'</button></div><button class="btn gray" data-a="x" style="margin-top:8px;width:100%">닫기</button></div>';
+  document.body.appendChild(w);
+  w.addEventListener('click',function(e){var b=e.target.closest('[data-a]');if(!b){if(e.target===w)w.remove();return}var a=b.dataset.a;w.remove();
+    if(a==='s'){if(navigator.share&&MOBILE)shareRec(R);else{copy(recText(R),REC_COPY_MSG);recMarkSaved()}}else if(a==='c'){copy(recText(R),REC_COPY_MSG);recMarkSaved()}})}
 function sendRecover(b){if(!HASCRYPTO)return toast('이 브라우저에서는 되찾기 링크를 만들 수 없어요. 이미지로 저장해 주세요');
   var R=ls.get('rk8','');if(!R){R=b64u(crypto.getRandomValues(new Uint8Array(18)));ls.set('rk8',R)}
-  var old=b.textContent,run=function(){b.disabled=true;b.textContent='링크 만드는 중';bkSave().then(function(){b.disabled=false;b.textContent=old;shareRec(R)},function(e){b.disabled=false;b.textContent=old;
-    if(e&&e.message==='PIN_MISMATCH'){ls.set('rkk8','');ls.set('rkp8','');toast('저장된 비밀번호와 달라요. 비밀번호를 다시 정해 주세요')}else toast(e.message)})};
-  if(ls.get('rkk8','')&&ls.get('rkp8',''))return run();
-  setPin(R).then(function(ok){if(ok)run()})}
+  if(ls.get('rkk8','')&&ls.get('rkp8','')){shareRec(R);bkNow().then(null,function(){});return}
+  setPin(R).then(function(ok){if(!ok)return;bkNow().then(null,function(){});recReady(R)})}
+function drawRecHome(){var b=$('#recHome');if(!b)return;var saved=!!ls.get('recSaved8',0);b.textContent=saved?'되찾기 링크 다시 저장':'🔑 되찾기 링크 저장하기';b.style.opacity=saved?'.75':''}
 function takeRecover(){var m=/(?:^#|&)r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.hash||'')||/[?&]r=([A-Za-z0-9_-]{16,})(?:&g=([^&]*))?/.exec(location.search||'');if(!m)return;
   REC=m[1];if(m[2]&&!GATE){try{GATE=decodeURIComponent(m[2])}catch(e){}if(GATE)ls.set('gate8',GATE)}
   try{history.replaceState(null,'',location.pathname+cleanQ())}catch(e){location.hash=''}}
@@ -778,7 +796,7 @@ function restore(){var R=REC;if(!R)return Promise.resolve();if(!HASCRYPTO){REC=n
       REC=null;toast(m==='복구 링크가 맞지 않아요'?'되찾기 링크가 맞지 않거나 오래돼 지워졌어요':m==='LEGACY_USED'?'비밀번호 없이 저장된 예전 링크는 한 번만 열려요. 처음 되찾은 휴대폰에서 비밀번호를 정해 다시 저장해 주세요':m)})})}
 /* 이 휴대폰의 기록만 지우기 (서버의 글·카톡 링크는 그대로) */
 function wipePhone(){ask({title:'이 폰에서 기록을 지울까요?',body:'이 휴대폰에 있는 입장 상태, 내 자리 코드, 보낸 글 번호, 공감 기록, 되찾기 비밀값을 모두 지워요. 서버의 글과 카톡에 저장한 링크는 그대로예요. 폰을 남에게 주거나 팔기 전에 눌러 주세요.',yes:'모두 지우기'}).then(function(ok){if(!ok)return;
-  ['seat8','seatNew8','gate8','mine8','liked8','rk8','rkk8','rkp8','sent8','sentI8','ping8','recTip8','inst8','adm8','data8','dist8','mode8','mineT8','mineN8','likedT8','likedN8'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
+  ['seat8','seatNew8','gate8','mine8','liked8','rk8','recSaved8','rkk8','rkp8','sent8','sentI8','ping8','recTip8','inst8','adm8','data8','dist8','mode8','mineT8','mineN8','likedT8','likedN8'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
   try{localStorage.removeItem('srv8')}catch(e){}location.replace(location.pathname)})}
 function chromeIntent(){var u=location.origin+location.pathname,q=cleanQ(),hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
   var extra=[];if(hs||mine.length)extra.push('m='+moveCode());if(REC)extra.push('r='+REC+(GATE?'&g='+encodeURIComponent(GATE):''));
