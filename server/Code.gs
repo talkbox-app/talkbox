@@ -49,6 +49,7 @@ var TAB = {
   MEET: '대의원대회',           // 대회 투표 기록
   EVENT: '일정',               // 앱 달력
   NEWS: '소식',                // 앱 공지
+  MEAL: '식사메뉴',            // (숨김) 식사메뉴 사진 기록 (사진은 드라이브 「소통창구_식사메뉴」 폴더)
   SEATS: '참여기록',            // (숨김) 휴대폰 자리 지문
   BACKUP: '복구(암호화)',        // (숨김) 암호화된 기록 보관
   IMPORT_LOG: '공지 읽기 기록', // (숨김) 공지 사진 읽기 결과 한 줄씩
@@ -155,7 +156,7 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet', 'mealList', 'mealImg'];
 function doPost(e) {
   var out;
   _TM = false;
@@ -165,7 +166,7 @@ function doPost(e) {
       likeIssue: likeIssue, addComment: addComment, reportComment: reportComment, ping: ping,
       saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta, clearTest: clearTest,
       adminLogin: adminLogin, admin: admin, adminSetup: adminSetup,
-      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe };
+      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe, mealImg: mealImg };
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
     out = { ok: true, data: fns[req.fn].apply(null, args) };
@@ -490,13 +491,15 @@ function data_(test, adm) {
   });
 
   // 소식·일정: F열이 '확인 대기'인 줄(공지 사진에서 읽어 온 것)은 대의원이 공개로 바꿀 때까지 보내지 않습니다. 비어 있으면 공개.
-  var events = rowsPad_(TAB.EVENT, 6).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[0]) && day_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
-    var o = { title: str_(r[0]), kind: str_(r[1]) || '기타', date: dayN_(r[2]), end: dayN_(r[3]), note: str_(r[4]) };
+  var events = rowsPad_(TAB.EVENT, 9).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[0]) && day_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
+    var o = { title: str_(r[0]), kind: str_(r[1]) || '기타', date: dayN_(r[2]), end: dayN_(r[3]), note: str_(r[4]) }, pp = popOf_(r[7], r[8]);
+    if (pp) o.pop = pp;
     if (adm) { o.row = r.row; o.pend = pending_(r[5]) ? 1 : 0; }
     return o;
   });
-  var news = rowsPad_(TAB.NEWS, 6).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
-    var o = { date: dayN_(r[0]), kind: str_(r[1]) || '공지', title: str_(r[2]), body: str_(r[3]), pin: str_(r[4]) === '예' };
+  var news = rowsPad_(TAB.NEWS, 9).map(function (r, i) { r.row = i + 2; return r; }).filter(function (r) { return str_(r[2]) && (adm || !pending_(r[5])); }).map(function (r) {
+    var o = { date: dayN_(r[0]), kind: str_(r[1]) || '공지', title: str_(r[2]), body: str_(r[3]), pin: str_(r[4]) === '예' }, pp = popOf_(r[7], r[8]);
+    if (pp) o.pop = pp;
     if (adm) { o.row = r.row; o.pend = pending_(r[5]) ? 1 : 0; }
     return o;
   });
@@ -504,7 +507,7 @@ function data_(test, adm) {
   var url = '';
   try { url = ScriptApp.getService().getUrl(); } catch (e) {}
   return JSON.stringify({ today: today_(), url: url, test: !!test, dist: distName_(), adm: adm ? 1 : undefined,
-    report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news });
+    report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news, meals: mealPub_() });
 }
 
 // 이달의 숫자 (건수만, 내용 없음)
@@ -1102,7 +1105,7 @@ function columns_() {
 
 var WORK_TABS = ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'MEET', 'EVENT', 'NEWS'];   // 사람이 일하는 탭 (이 순서로)
 var HIDDEN_TABS = ['SEATS', 'BACKUP'];                                            // 기술용 탭 (맨 뒤, 숨김)
-var LAZY_HIDDEN_TABS = ['IMPORT_LOG'];                                            // 필요할 때 생기는 숨김 탭 (정리하기로 만들지는 않음)
+var LAZY_HIDDEN_TABS = ['IMPORT_LOG', 'MEAL'];                                            // 필요할 때 생기는 숨김 탭 (정리하기로 만들지는 않음)
 
 function setupSheet() {
   var ss = SpreadsheetApp.getActive(), cols = columns_();
@@ -2193,8 +2196,8 @@ function lastStage_(id) {
   return h.length ? str_(h[h.length - 1][2]) : '접수';
 }
 var ADM_TABS = {
-  news: { tab: 'NEWS', cols: 7, keys: ['date', 'kind', 'title', 'body', 'pin', 'show', 'src'], need: 'title' },
-  event: { tab: 'EVENT', cols: 7, keys: ['title', 'kind', 'date', 'end', 'note', 'show', 'src'], need: 'title' },
+  news: { tab: 'NEWS', cols: 9, keys: ['date', 'kind', 'title', 'body', 'pin', 'show', 'src', 'popFrom', 'popTo'], need: 'title' },
+  event: { tab: 'EVENT', cols: 9, keys: ['title', 'kind', 'date', 'end', 'note', 'show', 'src', 'popFrom', 'popTo'], need: 'title' },
   meet: { tab: 'MEET', cols: 10, keys: ['id', 'date', 'title', 'desc', 'issue', 'poll', 'pollResult', 'major', 'myVote', 'result'], need: 'title' }
 };
 function admRowVals_(spec, v) {
@@ -2214,7 +2217,25 @@ function admActions_() {
     // ----- 대의원 테스트 모드 -----
     testModeGet: function (a, h) { return tmState_(h); },
     testModeSet: function (a, h) { tmSet_(h, !!a.on); if (a.on) tmEnsureAll_(); _TM = !!a.on; return tmState_(h); },
-    testDataClear: function () { return tmClear_(); },
+    testDataClear: function () { var mt = mealTrashTest_(), out = tmClear_(); out.mealFiles = mt; return out; },
+    // ----- 팝업 공지 내리기 (H·I열만 비움, 소식·일정 글은 그대로) -----
+    popOff: function (a) {
+      var spec = ADM_TABS[a.tab];
+      if (!spec || (a.tab !== 'news' && a.tab !== 'event')) throw new Error('잘못된 요청입니다');
+      return withLock_(function () {
+        var s = sheet_(TAB[spec.tab]), row = Number(a.row) || 0;
+        if (row < 2 || row > s.getLastRow()) throw new Error('그 줄이 없어요. 새로고침해 주세요');
+        var cur = admRowVals_(spec, rowsPadAt_(s, row, spec.cols));
+        if (admChk_(spec, cur) !== str_(a.check)) throw new Error('그 사이에 시트가 바뀌었어요. 새로고침해 주세요');
+        if (s.getMaxColumns() >= POP.col + 1) s.getRange(row, POP.col, 1, 2).setValues([['', '']]);
+        return true;
+      });
+    },
+    // ----- 식사메뉴 -----
+    mealList: function () { return mealList_(); },
+    mealUpload: function (a) { return mealUpload_(a); },
+    mealOff: function (a) { return mealOff_(a); },
+    mealImg: function (a) { return mealImg_(a.k); },
     testSeed: function () { return tmSeed_(); },
     stats: function (a, h) {
       var j = joined_(), g = rowsPad_(TAB.GRIEV, 12).filter(function (r) { return str_(r[0]); });
@@ -2461,6 +2482,7 @@ function admActions_() {
       if (a.tab === 'event' && !str_(v.date)) throw new Error('시작일을 골라 주세요');
       if (str_(v.end) && /^\d{4}-/.test(str_(v.date)) && /^\d{4}-/.test(str_(v.end)) && str_(v.end) < str_(v.date)) throw new Error('끝나는 날이 시작일보다 앞이에요');
       if (a.tab === 'meet' && str_(v.issue) && !/^A\d+$/i.test(str_(v.issue))) throw new Error('연결 안건은 A번호로 적어 주세요');
+      var pop = (a.tab === 'news' || a.tab === 'event') && Object.prototype.hasOwnProperty.call(v, 'popFrom') ? popVals_(v.popFrom, v.popTo) : null;   // 새 앱만 보냄
       return withLock_(function () {
         var s = sheet_(TAB[spec.tab]), n = spec.tab === 'MEET' ? spec.cols : 6;   // 소식·일정의 G열(원본 링크)은 건드리지 않음
         ensureCols_(s, spec.cols);
@@ -2479,7 +2501,8 @@ function admActions_() {
           var cur = admRowVals_(spec, s.getRange(row, 1, 1, spec.cols).getValues()[0]);
           if (admChk_(spec, cur) !== str_(a.check)) throw new Error('그 사이에 시트가 바뀌었어요. 새로고침해 주세요');
           s.getRange(row, 1, 1, n).setValues([vals]);
-        } else s.appendRow(vals);
+        } else { s.appendRow(vals); row = s.getLastRow(); }
+        if (pop) { popHead_(s); s.getRange(row, POP.col, 1, 2).setValues([pop]); }
         return true;
       });
     },
@@ -2806,7 +2829,7 @@ function authProbe() {
 // 대의원이 관리 탭 「한눈에」에서 켜면, 그 대의원 세션이 바꾸는 모든 것이 「테스트_」로 시작하는 숨김 탭에만 들어가요.
 // 진짜 장부(고충·안건·처리기록·댓글·소식·일정·대의원대회)는 열지도 쓰지도 않아요. 알림도 안 가고, 조합원 화면·합계도 그대로예요.
 // 60분이 지나거나, 나가기를 누르거나, 대의원 코드가 바뀌면 꺼져요. 저장하는 것은 세션 표의 해시와 끝나는 시각뿐이에요(휴대폰 정보 없음).
-var TM = { prefix: '테스트_', minutes: 60, keys: ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'NEWS', 'EVENT', 'MEET'] };
+var TM = { prefix: '테스트_', minutes: 60, keys: ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'NEWS', 'EVENT', 'MEET', 'MEAL'] };
 // 테스트 모드에서 막는 일: 진짜 설정·자리·차단·대의원 코드를 바꾸는 것 (테스트 탭으로 보낼 수 없는 것)
 var TM_BLOCK = { gateChange: 1, seatsIdle: 1, seatsAll: 1, seatAuto: 1, admRegen: 1, block: 1, unblock: 1, waitOk: 1, waitNo: 1, testClear: 1, fixWords: 1 };
 // 화면이 아는 테스트 모드 상태(_tm)와 달라도 되는 일 (읽기·상태 맞추기)
@@ -2892,3 +2915,169 @@ function tmSeed_() {
     return { griev: gn, issue: an };
   });
 }
+
+// =====================================================================
+//  MEAL-BEGIN v19.2 팝업 공지 + 식사메뉴
+// =====================================================================
+// ■ 팝업 공지: 소식·일정 탭 H열(팝업 시작)·I열(팝업 끝). 둘 다 바른 날짜일 때만 앱이 그 기간에 팝업으로 띄워요.
+//   예전 앱 버전은 이 열을 모르고, 저장할 때도 A~F열만 써서 팝업 기간은 그대로 남아요.
+//   봤는지·「오늘 그만 보기」는 휴대폰에만 저장돼요(서버로 안 옴).
+// ■ 식사메뉴: 대의원이 앱에서 A4 메뉴표 사진을 올리면(앱이 줄이고 JPG로 바꿈) 시트와 같은 드라이브 폴더 안
+//   「소통창구_식사메뉴」 폴더에 저장하고, 숨김 탭 「식사메뉴」에 기간·파일 번호·올린 시각만 적어요.
+//   사진은 공개 링크로 공유하지 않아요. 앱이 입장 코드로 들어온 휴대폰에만 서버가 직접 사진 내용을 보내 줘요.
+//   내리거나 바꾸면 예전 사진은 드라이브 휴지통으로만 가요(30일 안에 드라이브에서 되살릴 수 있어요).
+//   테스트 모드에서는 「테스트_식사메뉴」 탭과 「소통창구_식사메뉴_테스트」 폴더만 써요.
+var POP = { col: 8, head: ['팝업 시작', '팝업 끝'], maxDays: 92 };
+var MEAL = { folder: '소통창구_식사메뉴', testFolder: '소통창구_식사메뉴_테스트', prefix: '식사메뉴_', cols: 7, keep: 12, maxDays: 62, per10m: 30, img10m: 3000,
+  head: ['시작일', '끝나는 날', '파일 번호 (드라이브)', '올린 시각', '상태', '크기', '파일 이름'], on: '공개', off: '내림' };
+function dDiff_(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+function popVals_(f, t) {
+  f = str_(f); t = str_(t);
+  if (!f && !t) return ['', ''];
+  var a = normDate_(f), b = normDate_(t);
+  if (!a || !b) throw new Error('팝업 기간을 달력에서 골라 주세요');
+  if (b < a) throw new Error('팝업 끝나는 날이 시작일보다 앞이에요');
+  if (dDiff_(a, b) > POP.maxDays) throw new Error('팝업은 석 달까지만 띄울 수 있어요');
+  return [a, b];
+}
+function popOf_(f, t) {
+  var a = f instanceof Date ? day_(f) : normDate_(f), b = t instanceof Date ? day_(t) : normDate_(t);
+  return a && b && b >= a ? { from: a, to: b } : null;
+}
+function popHead_(s) {
+  var h = s.getRange(1, POP.col, 1, 2), v = h.getValues()[0];
+  if (!str_(v[0]) && !str_(v[1])) h.setValues([POP.head]);
+}
+function rowsPadAt_(s, row, cols) {
+  var v = s.getRange(row, 1, 1, Math.min(cols, s.getMaxColumns())).getValues()[0];
+  while (v.length < cols) v.push('');
+  return v;
+}
+// ----- 식사메뉴 -----
+function mealKey_(fid) { fid = str_(fid); return fid ? sha256_('meal:' + fid).slice(0, 20) : ''; }
+function mealTabName_() { return _TM ? tmName_(TAB.MEAL) : TAB.MEAL; }
+function mealSheetRead_() { return SpreadsheetApp.getActive().getSheetByName(mealTabName_()); }   // 읽을 때는 만들지 않음
+function mealSheet_() {
+  var ss = SpreadsheetApp.getActive(), name = mealTabName_(), s = ss.getSheetByName(name);
+  if (!s) {
+    if (_TM) s = tmMake_(name);
+    else { s = ss.insertSheet(name); try { s.hideSheet(); } catch (e) {} }
+  }
+  if (!str_(s.getRange(1, 1).getValue())) { s.getRange(1, 1, 1, MEAL.cols).setValues([MEAL.head]); try { s.setFrozenRows(1); } catch (e) {} }
+  return s;
+}
+function mealRows_() {
+  var s = mealSheetRead_();
+  if (!s) return [];
+  var last = s.getLastRow();
+  if (last < 2) return [];
+  return s.getRange(2, 1, last - 1, MEAL.cols).getValues().map(function (r, i) {
+    var at = r[3] instanceof Date ? Utilities.formatDate(r[3], TZ, 'yyyy-MM-dd HH:mm') : str_(r[3]);
+    return { row: i + 2, from: dayN_(r[0]), to: dayN_(r[1]), fid: str_(r[2]), at: at, state: str_(r[4]) || MEAL.on, size: str_(r[5]), name: str_(r[6]) };
+  }).filter(function (x) { return x.fid && /^\d{4}-\d{2}-\d{2}$/.test(x.from) && /^\d{4}-\d{2}-\d{2}$/.test(x.to); });
+}
+function mealSort_(l) { return l.sort(function (a, b) { return a.from < b.from ? 1 : a.from > b.from ? -1 : a.at < b.at ? 1 : a.at > b.at ? -1 : b.row - a.row; }); }
+function mealDims_(size) { var m = /^(\d+)x(\d+)/.exec(str_(size)); return m ? { w: +m[1], h: +m[2] } : { w: 0, h: 0 }; }
+// 조합원 응답용: 공개된 것만, 최근 MEAL.keep개 (파일 번호 대신 지문 k만 보냄)
+function mealPub_() {
+  try {
+    return mealSort_(mealRows_().filter(function (x) { return x.state === MEAL.on; })).slice(0, MEAL.keep).map(function (x) {
+      var d = mealDims_(x.size);
+      return { k: mealKey_(x.fid), from: x.from, to: x.to, at: x.at.slice(0, 10), w: d.w, h: d.h };
+    });
+  } catch (e) { return []; }
+}
+function mealList_() {
+  return mealSort_(mealRows_()).slice(0, 40).map(function (x) {
+    var d = mealDims_(x.size);
+    return { row: x.row, k: mealKey_(x.fid), check: mealKey_(x.fid), from: x.from, to: x.to, at: x.at, state: x.state, size: x.size, w: d.w, h: d.h };
+  });
+}
+function mealFolder_() {
+  var p = admProps_(), ssId = SpreadsheetApp.getActive().getId(), key = _TM ? 'mealFolderT' : 'mealFolder';
+  var saved = str_(p.getProperty(key)).split('|'), f = saved[0] === ssId ? folderById_(saved[1]) : null;   // 시트를 복사했으면 새로 찾음
+  if (!f) f = childFolder_(sheetParent_(ssId), _TM ? MEAL.testFolder : MEAL.folder);
+  p.setProperty(key, ssId + '|' + f.getId());
+  return f;
+}
+// 지금 모드(진짜/테스트)의 식사메뉴 폴더 안 파일만 휴지통으로 보냄. 다른 파일은 절대 건드리지 않음
+function mealTrash_(fid, folder) {
+  try {
+    var f = DriveApp.getFileById(fid), fo = folder || mealFolder_(), it = f.getParents(), inside = false;
+    while (it.hasNext()) if (it.next().getId() === fo.getId()) inside = true;
+    if (!inside) return false;
+    if (!f.isTrashed()) f.setTrashed(true);
+    return true;
+  } catch (e) { return false; }
+}
+function mealFind_(k, onlyOn) {
+  k = str_(k);
+  if (!/^[0-9a-f]{20}$/.test(k)) return null;
+  return mealRows_().filter(function (x) { return mealKey_(x.fid) === k && (!onlyOn || x.state === MEAL.on); })[0] || null;
+}
+function mealUpload_(a) {
+  var from = normDate_(a.from), to = normDate_(a.to);
+  if (!from || !to) throw new Error('기간을 달력에서 골라 주세요');
+  if (to < from) throw new Error('끝나는 날이 시작일보다 앞이에요');
+  if (dDiff_(from, to) > MEAL.maxDays) throw new Error('기간은 두 달까지만 정할 수 있어요');
+  var data = str_(a.data);
+  if (!data || data.length > ADM.uploadMax || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new Error('사진이 너무 크거나 깨졌어요. 다시 골라 주세요');
+  if (data.slice(0, 4) !== '/9j/') throw new Error('앱에서 줄인 JPG 사진만 올릴 수 있어요. 앱을 새로고침한 뒤 다시 해 주세요');
+  var w = Math.max(0, Math.min(20000, Math.round(Number(a.w) || 0))), h = Math.max(0, Math.min(20000, Math.round(Number(a.h) || 0)));
+  var row0 = Number(a.row) || 0;
+  throttle_('adm_meal', MEAL.per10m);
+  var folder = mealFolder_(), name = MEAL.prefix + from + '~' + to + '.jpg';
+  var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', name)), fid = file.getId(), old = '';
+  var out;
+  try {
+    out = withLock_(function () {
+      var s = mealSheet_(), row = row0;
+      var vals = [from, to, fid, Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), MEAL.on, (w && h ? w + 'x' + h + ' · ' : '') + Math.round(data.length * 0.75 / 1024) + 'KB', name];
+      if (row) {
+        if (row < 2 || row > s.getLastRow()) throw new Error('그 메뉴가 없어요. 새로고침해 주세요');
+        var cur = s.getRange(row, 1, 1, MEAL.cols).getValues()[0];
+        if (mealKey_(cur[2]) !== str_(a.check)) throw new Error('그 사이에 바뀌었어요. 새로고침해 주세요');
+        old = str_(cur[2]);
+        s.getRange(row, 1, 1, MEAL.cols).setValues([vals]);
+      } else { s.appendRow(vals); row = s.getLastRow(); }
+      return { row: row, k: mealKey_(fid), from: from, to: to };
+    });
+  } catch (e) { try { file.setTrashed(true); } catch (x) {} throw e; }   // 시트에 못 적었으면 방금 올린 사진도 휴지통으로
+  if (old && old !== fid) out.oldTrashed = mealTrash_(old, folder);
+  return out;
+}
+function mealOff_(a) {
+  var out = withLock_(function () {
+    var s = mealSheetRead_(), row = Number(a.row) || 0;
+    if (!s || row < 2 || row > s.getLastRow()) throw new Error('그 메뉴가 없어요. 새로고침해 주세요');
+    var cur = s.getRange(row, 1, 1, MEAL.cols).getValues()[0];
+    if (mealKey_(cur[2]) !== str_(a.check)) throw new Error('그 사이에 바뀌었어요. 새로고침해 주세요');
+    s.getRange(row, 5).setValue(MEAL.off);
+    return { fid: str_(cur[2]) };
+  });
+  return { trashed: mealTrash_(out.fid) };
+}
+function mealImg_(k) {
+  throttle_('rate_meal', MEAL.img10m);
+  var x = mealFind_(k, true);
+  if (!x) throw new Error('MEAL_GONE');
+  var f;
+  try { f = DriveApp.getFileById(x.fid); } catch (e) { throw new Error('MEAL_GONE'); }
+  if (f.isTrashed()) throw new Error('MEAL_GONE');
+  var d = mealDims_(x.size);
+  return { k: str_(k), mime: 'image/jpeg', data: Utilities.base64Encode(f.getBlob().getBytes()), w: d.w, h: d.h, from: x.from, to: x.to };
+}
+// 조합원 앱: 입장 코드가 맞는 휴대폰에만 사진 내용을 보내요 (공개 링크 없음)
+function mealImg(key, k) { gate_(key); return mealImg_(k); }
+// 테스트 기록 비우기 전에: 「테스트_식사메뉴」에 적힌 사진 중 테스트 폴더 안에 있는 것만 휴지통으로
+function mealTrashTest_() {
+  if (!_TM) return 0;
+  var s = SpreadsheetApp.getActive().getSheetByName(tmName_(TAB.MEAL)), n = 0;
+  if (!s || !tmAllowed_(s.getName())) return 0;
+  var last = s.getLastRow();
+  if (last < 2) return 0;
+  var fo = mealFolder_();
+  s.getRange(2, 3, last - 1, 1).getValues().forEach(function (r) { if (str_(r[0]) && mealTrash_(str_(r[0]), fo)) n++; });
+  return n;
+}
+// MEAL-END
