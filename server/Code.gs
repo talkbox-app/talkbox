@@ -255,8 +255,37 @@ function rowsPad_(name, cols) {
 function pending_(v) { return str_(v) === PENDING; }   // 공지 사진에서 읽어 와 아직 확인 안 한 줄
 function day_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
-  return String(v || '').trim();
+  return dateOnly_(String(v || '').trim());
 }
+// v20 블라인드: 날짜 뒤에 시각이 붙은 글자(예전 줄·손으로 적은 줄)는 날짜만 돌려줘요 (yyyy-MM-dd).
+//  'YYYY-MM-DD 주'(고충의 받은 주)나 날짜가 아닌 글자는 그대로 둡니다.
+//  끝에 Z(세계 표준시)나 +00:00 같은 시간대가 붙은 글자만 한국 날짜로 바꿔요.
+function dateOnly_(s) {
+  var orig = String(s == null ? '' : s).trim();
+  s = orig.replace(/\s+/g, ' ');
+  // 「2026년 12월 16일 09:31」 모양도 「2026-12-16 09:31」로 맞춰서 봅니다
+  var k = /^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일\.?\s+(.+)$/.exec(s);
+  if (k) s = k[1] + '-' + k[2] + '-' + k[3] + ' ' + k[4];
+  // 「9시 31분」 모양은 「9:31」로
+  s = s.replace(/(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:\s*\d{1,2}\s*초)?/, function (_, h, mi) { return h + ':' + (mi || '00'); });
+  // 한국 표준시 표시는 떼고 봅니다
+  s = s.replace(/\s*\(?(?:KST|GMT\s*\+0?9:?00)\)?$/i, '');
+  var m = /^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:[ T]+(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?\s*(오전|오후|AM|PM)?|T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
+  if (!m) return orig;
+  var y = +m[1], mo = +m[2], d = +m[3], pad = function (n) { return (n < 10 ? '0' : '') + n; };
+  var hh = +(m[5] != null ? m[5] : m[8]), mi = +(m[6] != null ? m[6] : m[9]), ap = (m[4] || m[7] || '').toUpperCase();
+  if ((ap === '오후' || ap === 'PM') && hh < 12) hh += 12;
+  if ((ap === '오전' || ap === 'AM') && hh === 12) hh = 0;
+  var tz = (m[10] || '').toUpperCase();
+  if (tz && tz !== '+09:00' && tz !== '+0900' && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && hh < 24 && mi < 60) {
+    var off = tz === 'Z' ? 0 : (tz.charAt(0) === '-' ? -1 : 1) * (+tz.slice(1, 3) * 60 + +tz.slice(-2));
+    var t = new Date(Date.UTC(y, mo - 1, d, hh, mi) - off * 60000);
+    if (!isNaN(t.getTime())) return Utilities.formatDate(t, TZ, 'yyyy-MM-dd');
+  }
+  return y + '-' + pad(mo) + '-' + pad(d);
+}
+// v20: 처리기록 정렬. 날짜 순, 같은 날이면 시트에 적힌 줄 순서(먼저 적은 것이 앞). 날짜 글자 모양이 달라도 같은 날끼리 줄 순서를 지켜요.
+function histCmp_(da, db, ia, ib) { return da < db ? -1 : da > db ? 1 : ia - ib; }
 // 날짜 글자를 2026-03-05 형식으로. 2026-3-5 · 2026.3.5 · 2026/3/5 · 2026년 3월 5일 · 3월 5일 · 3/5 · 3.5 (연도 없으면 올해). 못 읽으면 ''.
 function normDate_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
@@ -437,6 +466,7 @@ function joined_() {
 function bump_() { if (_TM) return; try { CacheService.getScriptCache().put('dver', Date.now().toString(36) + Math.random().toString(36).slice(2, 8), SIX_HOURS); } catch (e) {} }
 function getData(key) {
   gate_(key);
+  blindCleanMaybe_();   // v20: 하루 한 번, 오래된 차단용 표식과 오래 다시 등록하지 않은 알림 주소를 정리
   var test = isTest_(key), c = CacheService.getScriptCache(), k = 'dat' + (test ? 'T' : 'N') + (c.get('dver') || '0'), hit = c.get(k);
   if (hit) return hit;
   var out = data_(test);
@@ -450,10 +480,10 @@ function data_(test, adm) {
 
   // 처리기록 → 안건별 타임라인 (단계는 마지막 기록 기준)
   var hist = {};
-  rows_(TAB.HIST, 4).forEach(function (r) {
+  rows_(TAB.HIST, 4).forEach(function (r, k) {
     var id = str_(r[0]).toUpperCase(), st = str_(r[2]);
     if (!id || ALL_STAGES.indexOf(st) < 0) return;
-    (hist[id] = hist[id] || []).push({ date: day_(r[1]), stage: st, note: str_(r[3]) });
+    (hist[id] = hist[id] || []).push({ date: day_(r[1]), stage: st, note: str_(r[3]), k: k });
   });
 
   // 대의원대회 기록 (카톡 투표 결과 + 대의원 실제 투표)
@@ -479,7 +509,7 @@ function data_(test, adm) {
     return str_(r[0]) && str_(r[3]) && (adm ? ISSUE_STATES.indexOf(str_(r[5]) || '검토 대기') >= 0 : str_(r[5]) === '공개');
   }).map(function (r) {
     var id = str_(r[0]).toUpperCase();
-    var h = (hist[id] || []).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var h = (hist[id] || []).sort(function (a, b) { return histCmp_(a.date, b.date, a.k, b.k); }).map(function (x) { return { date: x.date, stage: x.stage, note: x.note }; });
     return {
       id: id, date: day_(r[1]), cat: str_(r[2]) || '기타', title: str_(r[3]), body: str_(r[4]),
       likes: Number(r[6]) || 0, src: srcName_(r[7]),
@@ -1932,7 +1962,18 @@ function blockByRow_(num) {
   var r = rows.filter(function (x) { return str_(x[0]).toUpperCase() === num; })[0];
   if (!r) return { ok: false, msg: num + ' 글을 찾지 못했어요.' };
   var ref = str_(r[col - 1]).toLowerCase();
-  if (!/^[0-9a-f]{24}$/.test(ref)) return { ok: false, msg: num + ' 글에는 차단 표식이 없어요. (차단 기능 전에 쓴 글이거나 대의원이 직접 쓴 글)' };
+  if (!/^[0-9a-f]{24}$/.test(ref)) {
+    var rd = day_(r[tab === TAB.COMMENT ? 2 : 1]), old = /^\d{4}-\d{2}-\d{2}$/.test(rd) && rd < addDays_(today_(), -REF_KEEP_DAYS);
+    if (old || ref === REF_GONE) return { ok: false, msg: num + ' 글은 올라온 지 ' + REF_KEEP_DAYS + '일이 지나 차단용 표식을 지웠어요. 그래서 이 글로는 차단할 수 없어요. 글 자체는 숨기거나 지울 수 있어요.' };
+    return { ok: false, msg: num + ' 글에는 차단 표식이 없어요. (차단 기능 전에 쓴 글이거나 대의원이 직접 쓴 글)' };
+  }
+  // v20: 7일이 지난 글은 정리가 아직 안 돌았어도 차단하지 않고, 표식을 바로 지워요
+  var rd2 = day_(r[tab === TAB.COMMENT ? 2 : 1]);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rd2) && rd2 < addDays_(today_(), -REF_KEEP_DAYS)) {
+    var rr = rowsPad_(tab, col).map(function (x, i) { return [x, i + 2]; }).filter(function (x) { return str_(x[0][0]).toUpperCase() === num; })[0];
+    if (rr) sheet_(tab).getRange(rr[1], col).setValue(REF_GONE);
+    return { ok: false, msg: num + ' 글은 올라온 지 ' + REF_KEEP_DAYS + '일이 지나 차단용 표식을 지웠어요. 그래서 이 글로는 차단할 수 없어요. 글 자체는 숨기거나 지울 수 있어요.' };
+  }
   var h = blockHash_(xorHex_(ref, refPad_(num))), list = blockList_();
   if (list.some(function (b) { return b.h === h; })) return { ok: true, msg: '이미 차단된 자리예요.' };
   list.push({ h: h, by: num, d: today_() });
@@ -2176,6 +2217,7 @@ function admin(token, action, a) {
   if (!Object.prototype.hasOwnProperty.call(map, action)) throw new Error('알 수 없는 요청입니다');
   // 대의원 테스트 모드: 이 세션이 켜 둔 동안만 「테스트_」 탭으로 보냄. 화면이 아는 상태(_tm)와 다르면 아무것도 바꾸지 않고 멈춤
   _TM = tmLeft_(h) > 0;
+  blindCleanMaybe_();   // v20: 하루 한 번 정리 (테스트 모드면 「테스트_」 탭만)
   var tm = a._tm; delete a._tm;
   if (tm !== undefined && !TM_FREE[action] && !!Number(tm) !== _TM) throw new Error('TM_CHANGED');
   if (_TM && TM_BLOCK[action]) throw new Error(TM_NO);
@@ -2191,8 +2233,8 @@ function findRow_(tab, id, cols) {
 }
 function delRow_(s, row) { if (s.getMaxRows() <= s.getLastRow()) s.insertRowsAfter(s.getMaxRows(), 1); s.deleteRow(row); }
 function lastStage_(id) {
-  var h = rowsPad_(TAB.HIST, 4).filter(function (r) { return str_(r[0]).toUpperCase() === id && ALL_STAGES.indexOf(str_(r[2])) >= 0; });
-  h.sort(function (a, b) { return day_(a[1]) < day_(b[1]) ? -1 : day_(a[1]) > day_(b[1]) ? 1 : 0; });
+  var h = rowsPad_(TAB.HIST, 4).map(function (r, k) { r.k = k; return r; }).filter(function (r) { return str_(r[0]).toUpperCase() === id && ALL_STAGES.indexOf(str_(r[2])) >= 0; });
+  h.sort(function (a, b) { return histCmp_(day_(a[1]), day_(b[1]), a.k, b.k); });
   return h.length ? str_(h[h.length - 1][2]) : '접수';
 }
 var ADM_TABS = {
@@ -2292,9 +2334,9 @@ function admActions_() {
     // ----- 안건 -----
     issueList: function () {
       var st = {};
-      rowsPad_(TAB.HIST, 4).forEach(function (r) { var id = str_(r[0]).toUpperCase(); if (id && ALL_STAGES.indexOf(str_(r[2])) >= 0) (st[id] = st[id] || []).push({ d: day_(r[1]), s: str_(r[2]), n: str_(r[3]) }); });
+      rowsPad_(TAB.HIST, 4).forEach(function (r, k) { var id = str_(r[0]).toUpperCase(); if (id && ALL_STAGES.indexOf(str_(r[2])) >= 0) (st[id] = st[id] || []).push({ d: day_(r[1]), s: str_(r[2]), n: str_(r[3]), k: k }); });
       return rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]) && str_(r[5]) !== DELETED; }).map(function (r) {
-        var id = str_(r[0]).toUpperCase(), h = (st[id] || []).sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; });
+        var id = str_(r[0]).toUpperCase(), h = (st[id] || []).sort(function (x, y) { return histCmp_(x.d, y.d, x.k, y.k); }).map(function (x) { return { d: x.d, s: x.s, n: x.n }; });
         return { id: id, date: day_(r[1]), cat: str_(r[2]), title: str_(r[3]), body: str_(r[4]), state: str_(r[5]) || '검토 대기', likes: Number(r[6]) || 0,
           src: srcName_(r[7]), test: isTestRow_(r, TAB.ISSUE), stage: h.length ? h[h.length - 1].s : '접수', history: h };
       }).reverse();
@@ -2557,7 +2599,7 @@ function admLog_(what, id) {
   if (_TM) return;   // 테스트 모드에서 한 일은 「관리 기록」에 남기지 않음
   var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(ADM_LOG);
   if (!s) { s = ss.insertSheet(ADM_LOG); s.appendRow(['때', '한 일', '글 번호']); s.setFrozenRows(1); }
-  s.appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), what, id]);
+  s.appendRow([today_(), what, id]);   // v20: 날짜만 (시각은 남기지 않음)
 }
 function 대의원코드보기() {
   var ui = SpreadsheetApp.getUi(), renewed = admSyncIfNeeded_(), c = admCode_();
@@ -2660,7 +2702,7 @@ function pushStore_(ep, t) {
   var p = PropertiesService.getScriptProperties(), k = 'psub_' + sha256_('push:' + ep).slice(0, 20), all = p.getProperties();
   var n = Object.keys(all).filter(function (x) { return x.indexOf('psub_') === 0; }).length;
   if (!all[k] && n >= Math.max(200, cap_() * 5)) throw new Error('알림 받는 휴대폰이 너무 많아요. 대의원에게 알려 주세요');
-  p.setProperty(k, JSON.stringify({ e: ep, w: weekOf_(today_()), t: t ? 1 : 0 }));
+  p.setProperty(k, JSON.stringify({ e: ep, w: weekOf_(today_()), d: today_(), t: t ? 1 : 0 }));   // v20: d = 마지막 등록 날(날짜만), 90일 지나면 지움
   return true;
 }
 function pushDrop_(ep) {
@@ -2817,10 +2859,10 @@ function pushJwt_(aud, keys) {
   return jwt;
 }
 
-// 권한 점검용 (편집기에서 실행): 외부 요청 권한 동의 창을 띄우고, 응답 코드와 실행 계정을 로그에 남김
+// 권한 점검용 (편집기에서 실행): 외부 요청 권한 동의 창을 띄우고, 응답 코드만 로그에 남김 (v20: 계정 이메일은 남기지 않음)
 function authProbe() {
   var r = UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
-  Logger.log('code=' + r.getResponseCode() + ' user=' + Session.getEffectiveUser().getEmail());
+  Logger.log('code=' + r.getResponseCode());   // v20: 계정 이메일은 로그에 남기지 않음
 }
 
 // =====================================================================
@@ -2923,13 +2965,13 @@ function tmSeed_() {
 //   예전 앱 버전은 이 열을 모르고, 저장할 때도 A~F열만 써서 팝업 기간은 그대로 남아요.
 //   봤는지·「오늘 그만 보기」는 휴대폰에만 저장돼요(서버로 안 옴).
 // ■ 식사메뉴: 대의원이 앱에서 A4 메뉴표 사진을 올리면(앱이 줄이고 JPG로 바꿈) 시트와 같은 드라이브 폴더 안
-//   「소통창구_식사메뉴」 폴더에 저장하고, 숨김 탭 「식사메뉴」에 기간·파일 번호·올린 시각만 적어요.
+//   「소통창구_식사메뉴」 폴더에 저장하고, 숨김 탭 「식사메뉴」에 기간·파일 번호·올린 날(날짜만)을 적어요.
 //   사진은 공개 링크로 공유하지 않아요. 앱이 입장 코드로 들어온 휴대폰에만 서버가 직접 사진 내용을 보내 줘요.
 //   내리거나 바꾸면 예전 사진은 드라이브 휴지통으로만 가요(30일 안에 드라이브에서 되살릴 수 있어요).
 //   테스트 모드에서는 「테스트_식사메뉴」 탭과 「소통창구_식사메뉴_테스트」 폴더만 써요.
 var POP = { col: 8, head: ['팝업 시작', '팝업 끝'], maxDays: 92 };
 var MEAL = { folder: '소통창구_식사메뉴', testFolder: '소통창구_식사메뉴_테스트', prefix: '식사메뉴_', cols: 7, keep: 12, maxDays: 62, per10m: 30, img10m: 3000,
-  head: ['시작일', '끝나는 날', '파일 번호 (드라이브)', '올린 시각', '상태', '크기', '파일 이름'], on: '공개', off: '내림' };
+  head: ['시작일', '끝나는 날', '파일 번호 (드라이브)', '올린 날', '상태', '크기', '파일 이름'], on: '공개', off: '내림' };
 function dDiff_(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
 function popVals_(f, t) {
   f = str_(f); t = str_(t);
@@ -2972,11 +3014,11 @@ function mealRows_() {
   var last = s.getLastRow();
   if (last < 2) return [];
   return s.getRange(2, 1, last - 1, MEAL.cols).getValues().map(function (r, i) {
-    var at = r[3] instanceof Date ? Utilities.formatDate(r[3], TZ, 'yyyy-MM-dd HH:mm') : str_(r[3]);
+    var at = day_(r[3]);   // v20: 날짜만 (예전 줄에 시각이 있어도 날짜만 돌려줌)
     return { row: i + 2, from: dayN_(r[0]), to: dayN_(r[1]), fid: str_(r[2]), at: at, state: str_(r[4]) || MEAL.on, size: str_(r[5]), name: str_(r[6]) };
   }).filter(function (x) { return x.fid && /^\d{4}-\d{2}-\d{2}$/.test(x.from) && /^\d{4}-\d{2}-\d{2}$/.test(x.to); });
 }
-function mealSort_(l) { return l.sort(function (a, b) { return a.from < b.from ? 1 : a.from > b.from ? -1 : a.at < b.at ? 1 : a.at > b.at ? -1 : b.row - a.row; }); }
+function mealSort_(l) { return l.sort(function (a, b) { return a.from < b.from ? 1 : a.from > b.from ? -1 : b.row - a.row; }); }   // v20: 같은 시작일이면 나중에 올린 줄(아래 줄)이 앞. 시각을 쓰지 않음
 function mealDims_(size) { var m = /^(\d+)x(\d+)/.exec(str_(size)); return m ? { w: +m[1], h: +m[2] } : { w: 0, h: 0 }; }
 // 조합원 응답용: 공개된 것만, 최근 MEAL.keep개 (파일 번호 대신 지문 k만 보냄)
 function mealPub_() {
@@ -3032,7 +3074,7 @@ function mealUpload_(a) {
   try {
     out = withLock_(function () {
       var s = mealSheet_(), row = row0;
-      var vals = [from, to, fid, Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), MEAL.on, (w && h ? w + 'x' + h + ' · ' : '') + Math.round(data.length * 0.75 / 1024) + 'KB', name];
+      var vals = [from, to, fid, today_(), MEAL.on, (w && h ? w + 'x' + h + ' · ' : '') + Math.round(data.length * 0.75 / 1024) + 'KB', name];
       if (row) {
         if (row < 2 || row > s.getLastRow()) throw new Error('그 메뉴가 없어요. 새로고침해 주세요');
         var cur = s.getRange(row, 1, 1, MEAL.cols).getValues()[0];
@@ -3081,3 +3123,116 @@ function mealTrashTest_() {
   return n;
 }
 // MEAL-END
+
+// =====================================================================
+//  v20 블라인드: 예전 줄의 날짜 칸에 시각이 남아 있으면 날짜만 남기기 (한 번만 쓰는 정리)
+// =====================================================================
+// - 새 글은 처음부터 날짜만(고충은 '그 주 월요일 주') 적히므로, 이 함수는 예전에 시각까지 적힌 줄이 있을 때만 뜻이 있어요.
+// - 시트 메뉴가 아니라 편집기에서 직접 실행하는 함수예요. 실행하지 않으면 아무것도 바뀌지 않습니다.
+// - 먼저 날짜만미리보기()로 바뀔 칸 수만 봅니다 (아무것도 고치지 않음).
+// - 날짜만남기기()는 확인 창에서 「예」를 눌러야 바꾸고, 대의원 테스트 모드가 켜져 있으면 멈춥니다.
+// - 진짜 장부 탭만 봅니다 (「테스트_」 탭은 보지 않음). 시각이 없는 칸·날짜가 아닌 칸은 건드리지 않습니다.
+// - 고충 「받은 주」에 시각이 있으면 날짜가 아니라 그 주 월요일 + ' 주'로 바꿉니다 (고충은 주 단위 원칙).
+var DATE_COLS = [
+  { tab: 'ISSUE', col: 2, week: false },    // 안건 B열 올린 날
+  { tab: 'COMMENT', col: 3, week: false },   // 댓글 C열 날짜
+  { tab: 'HIST', col: 2, week: false },      // 처리기록 B열 날짜 (공개 진행 기록)
+  { tab: 'GRIEV', col: 2, week: true },      // 고충 B열 받은 주
+  { name: TAB.MEAL, col: 4, week: false },   // 식사메뉴 D열 올린 날 (예전에는 시각까지)
+  { name: ADM_LOG, col: 1, week: false }     // 관리 기록 A열 때 (예전에는 시각까지)
+];
+function dateColName_(c) { return c.name || TAB[c.tab]; }
+function dateCellNew_(v, week) {
+  // 돌려주는 값: 바꿀 새 글자. 바꾸지 않을 칸은 ''
+  var isD = v instanceof Date, cur = isD ? '' : String(v == null ? '' : v).trim();
+  if (!isD && !cur) return '';
+  // 시각이 들어 있는 칸만 고칩니다 (날짜만 적힌 칸·날짜가 아닌 칸은 그대로)
+  var hasTime = isD ? Utilities.formatDate(v, TZ, 'HH:mm:ss') !== '00:00:00' : dateOnly_(cur) !== cur;
+  if (!hasTime) return '';
+  var d = isD ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : dateOnly_(cur);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  return week ? weekOf_(d) + ' 주' : d;   // 고충은 주 단위(그 주 월요일), 나머지는 날짜만
+}
+function dateScan_(apply) {
+  var ss = SpreadsheetApp.getActive(), out = { total: 0, tabs: {} };
+  DATE_COLS.forEach(function (c) {
+    var s = ss.getSheetByName(dateColName_(c)), n = 0;
+    if (s && s.getLastRow() >= 2) {
+      var last = s.getLastRow(), v = s.getRange(2, c.col, last - 1, 1).getValues();
+      for (var i = 0; i < v.length; i++) {
+        var nv = dateCellNew_(v[i][0], c.week);
+        if (!nv) continue;
+        n++;
+        if (apply) s.getRange(i + 2, c.col).setValue(nv);
+      }
+    }
+    out.tabs[dateColName_(c)] = n; out.total += n;
+  });
+  return out;
+}
+function dateScanText_(o) { return DATE_COLS.map(function (c) { return '· ' + dateColName_(c) + ': ' + o.tabs[dateColName_(c)] + '칸'; }).join('\n'); }
+function 날짜만미리보기() {
+  var o = dateScan_(false);
+  SpreadsheetApp.getUi().alert('날짜 칸에 시각이 남은 곳 (미리보기, 아무것도 바꾸지 않았어요)', dateScanText_(o) + '\n\n모두 ' + o.total + '칸');
+  return o;
+}
+function 날짜만남기기() {
+  var ui = SpreadsheetApp.getUi();
+  var live = tmList_().some(function (x) { return x && x.x > Date.now(); });
+  if (_TM || live) { ui.alert('대의원 테스트 모드가 켜져 있어 멈췄어요. 테스트 모드를 끄고 다시 실행해 주세요. 아무것도 바꾸지 않았어요.'); return { ok: false, why: 'TM' }; }
+  var o = dateScan_(false);
+  if (!o.total) { ui.alert('시각이 남은 날짜 칸이 없어요. 아무것도 바꾸지 않았어요.'); return { ok: true, changed: 0 }; }
+  var ans = ui.alert('예전 줄의 날짜 칸에서 시각을 지울까요?', dateScanText_(o) + '\n\n모두 ' + o.total + '칸을 날짜만(고충은 그 주 월요일) 남겨요. 글 내용과 줄 순서는 그대로예요.\n먼저 시트의 [파일] → [버전 기록]에서 지금 상태를 확인해 두면 되돌릴 수 있어요.', ui.ButtonSet.YES_NO);
+  if (ans !== ui.Button.YES) { ui.alert('취소했어요. 아무것도 바꾸지 않았어요.'); return { ok: false, why: 'CANCEL' }; }
+  var done = withLock_(function () { return dateScan_(true); });
+  try { CacheService.getScriptCache().remove('dver'); } catch (e) {}
+  ui.alert('날짜만 남겼어요.\n\n' + dateScanText_(done) + '\n\n모두 ' + done.total + '칸');
+  return { ok: true, changed: done.total };
+}
+
+// =====================================================================
+//  v20 블라인드 정리: 차단용 표식 7일, 알림 주소 90일
+// =====================================================================
+// - 안건(I열)·댓글(H열)의 차단용 표식은 글이 올라온 날부터 7일이 지나면 비워요. 그 뒤에는 그 글로 차단할 수 없어요.
+// - 알림 주소는 마지막으로 다시 등록한 날부터 90일이 지나면 지워요. 앱은 알림을 켠 휴대폰이 열릴 때 조용히 다시 등록해요.
+// - 앱을 열 때(getData) 하루 한 번만 정리해요. 새 트리거는 만들지 않아요. 날짜는 날짜만 기록해요.
+var REF_KEEP_DAYS = 7, REF_GONE = '지움';
+var PUSH_KEEP_DAYS = 90;
+function blindCleanMaybe_() {
+  try {
+    var props = PropertiesService.getScriptProperties(), key = 'blindClean' + (_TM ? 'T' : ''), today = today_();
+    if (props.getProperty(key) === today) return;
+    withLock_(function () {
+      if (props.getProperty(key) === today) return;
+      refPurge_();
+      if (!_TM) pushExpire_();
+      props.setProperty(key, today);
+    });
+  } catch (e) {}
+}
+function refPurge_() {
+  var cut = addDays_(today_(), -REF_KEEP_DAYS), n = 0;   // 올라온 날이 cut보다 앞이면 7일이 지난 글
+  [[TAB.ISSUE, 2, 9], [TAB.COMMENT, 3, 8]].forEach(function (c) {
+    var s = SpreadsheetApp.getActive().getSheetByName(_TM ? tmName_(c[0]) : c[0]);
+    if (!s || s.getLastRow() < 2 || s.getMaxColumns() < c[2]) return;
+    var v = s.getRange(2, 1, s.getLastRow() - 1, c[2]).getValues();
+    for (var i = 0; i < v.length; i++) {
+      var ref = str_(v[i][c[2] - 1]);
+      if (!/^[0-9a-f]{24}$/i.test(ref)) continue;
+      var d = day_(v[i][c[1] - 1]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= cut) continue;   // 7일 안이면 그대로
+      s.getRange(i + 2, c[2]).setValue(REF_GONE); n++;        // 표식 칸만 바꿔요. 날짜를 못 읽는 줄도 지워요 (언제까지인지 알 수 없으므로)
+    }
+  });
+  return n;
+}
+function pushExpire_() {
+  var p = PropertiesService.getScriptProperties(), all = p.getProperties(), cut = addDays_(today_(), -PUSH_KEEP_DAYS), n = 0;
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('psub_') !== 0) return;
+    var o = null; try { o = JSON.parse(all[k]); } catch (e) {}
+    var d = o ? day_(o.d || o.w) : '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < cut) { p.deleteProperty(k); n++; }
+  });
+  return n;
+}
