@@ -155,9 +155,10 @@ function doGet() {
 // =====================================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet'];
 function doPost(e) {
   var out;
+  _TM = false;
   try {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var fns = { getData: getData, submitGrievance: submitGrievance, checkGrievance: checkGrievance, submitIssue: submitIssue,
@@ -168,11 +169,13 @@ function doPost(e) {
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
     out = { ok: true, data: fns[req.fn].apply(null, args) };
-    if (WRITES[req.fn] || (req.fn === 'admin' && ADM_READS.indexOf(String(args[1])) < 0)) bump_();
-    if (req.fn === 'admin' && PUSH_ACTS[String(args[1])]) try { pushCheck_(); } catch (e) {}   // 새 소식·안건이면 알림
+    // 테스트 모드에서 한 일은 조합원 화면 새로고침 신호(bump_)도, 알림(pushCheck_)도 보내지 않아요
+    if (!_TM && !(req.fn === 'admin' && TM_ACTS[String(args[1])]) && (WRITES[req.fn] || (req.fn === 'admin' && ADM_READS.indexOf(String(args[1])) < 0))) bump_();
+    if (!_TM && req.fn === 'admin' && PUSH_ACTS[String(args[1])]) try { pushCheck_(); } catch (e) {}   // 새 소식·안건이면 알림
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
   }
+  _TM = false;
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -228,7 +231,9 @@ function fixWords_() {
   return n;
 }
 function sheet_(name) {
+  if (_TM) name = tmName_(name);   // 대의원 테스트 모드: 진짜 장부 탭 대신 「테스트_」 탭으로
   var s = SpreadsheetApp.getActive().getSheetByName(name);
+  if (!s && _TM && tmAllowed_(name)) s = tmMake_(name);
   if (!s) throw new Error('시트 탭이 없습니다: ' + name);
   return s;
 }
@@ -428,7 +433,7 @@ function joined_() {
 //  공개 데이터 (앱 첫 화면에 보이는 것)
 // =====================================================================
 // 읽기 결과를 60초 동안 서버 캐시에 담아 둡니다. 앱에서 글·댓글·공감·관리를 하면 바로 새로 만들어요 (시트에서 직접 고친 건 1분 안에 보임).
-function bump_() { try { CacheService.getScriptCache().put('dver', Date.now().toString(36) + Math.random().toString(36).slice(2, 8), SIX_HOURS); } catch (e) {} }
+function bump_() { if (_TM) return; try { CacheService.getScriptCache().put('dver', Date.now().toString(36) + Math.random().toString(36).slice(2, 8), SIX_HOURS); } catch (e) {} }
 function getData(key) {
   gate_(key);
   var test = isTest_(key), c = CacheService.getScriptCache(), k = 'dat' + (test ? 'T' : 'N') + (c.get('dver') || '0'), hit = c.get(k);
@@ -2076,6 +2081,7 @@ function setAdminCode_(code) {
   p.setProperty('adminGen', String(admGen_() + 1));   // 예전 세션 모두 무효
   p.deleteProperty('admS');
   p.deleteProperty('admL');
+  p.deleteProperty('admTM');   // 대의원 코드가 바뀌면 테스트 모드도 모두 꺼짐
   admCellWrite_(code);
 }
 // 「설정」 B12 대의원 코드 칸 (아이폰 시트 앱에는 직접 만든 메뉴가 안 보여서, 칸으로도 볼 수 있게 함)
@@ -2165,6 +2171,11 @@ function admin(token, action, a) {
   a = a && typeof a === 'object' && !Array.isArray(a) ? a : {};
   var map = admActions_();
   if (!Object.prototype.hasOwnProperty.call(map, action)) throw new Error('알 수 없는 요청입니다');
+  // 대의원 테스트 모드: 이 세션이 켜 둔 동안만 「테스트_」 탭으로 보냄. 화면이 아는 상태(_tm)와 다르면 아무것도 바꾸지 않고 멈춤
+  _TM = tmLeft_(h) > 0;
+  var tm = a._tm; delete a._tm;
+  if (tm !== undefined && !TM_FREE[action] && !!Number(tm) !== _TM) throw new Error('TM_CHANGED');
+  if (_TM && TM_BLOCK[action]) throw new Error(TM_NO);
   return map[action](a, h);
 }
 function txt_(v, n) { return str_(v).slice(0, n); }
@@ -2197,15 +2208,21 @@ function admActions_() {
   var map = {
     logout: function (a, h) {
       withLock_(function () { admProps_().setProperty('admS', JSON.stringify(admSessions_().filter(function (x) { return x.h !== h; }))); });
+      tmSet_(h, false);   // 나가면 테스트 모드도 꺼짐
       return true;
     },
-    stats: function () {
+    // ----- 대의원 테스트 모드 -----
+    testModeGet: function (a, h) { return tmState_(h); },
+    testModeSet: function (a, h) { tmSet_(h, !!a.on); if (a.on) tmEnsureAll_(); _TM = !!a.on; return tmState_(h); },
+    testDataClear: function () { return tmClear_(); },
+    testSeed: function () { return tmSeed_(); },
+    stats: function (a, h) {
       var j = joined_(), g = rowsPad_(TAB.GRIEV, 12).filter(function (r) { return str_(r[0]); });
       var is = rowsPad_(TAB.ISSUE, 10).filter(function (r) { return str_(r[0]); });
       var cm = rowsPad_(TAB.COMMENT, 9).filter(function (r) { return str_(r[0]) && str_(r[4]) !== DELETED; });
       var real = function (r, tab) { return !isTestRow_(r, tab); };
       return {
-        dist: distName_(), gate: gateCode_(), today: today_(),
+        dist: distName_(), gate: gateCode_(), today: today_(), tm: tmState_(h),
         seats: { all: j.all, week: j.week, month: j.month, cap: j.total, auto: idleDays_() },
         griev: { all: g.filter(function (r) { return real(r, TAB.GRIEV); }).length,
           open: g.filter(function (r) { return real(r, TAB.GRIEV) && str_(r[7]) !== '답변 완료'; }).length,
@@ -2302,8 +2319,8 @@ function admActions_() {
       });
     },
     // ----- 실제 앱 화면 그대로 (대의원 모드) -----
-    appData: function () {
-      return { d: JSON.parse(data_(false, true)), g: map.grievList(), news: map.rows({ tab: 'news' }), event: map.rows({ tab: 'event' }) };
+    appData: function (a, h) {
+      return { d: JSON.parse(data_(false, true)), g: map.grievList(), news: map.rows({ tab: 'news' }), event: map.rows({ tab: 'event' }), tm: tmState_(h) };
     },
     admCode: function () { return admCode_(); },
     admRegen: function () { return withLock_(function () { var n = newAdminCode_(); setAdminCode_(n); return n; }); },   // 대의원 코드 새로 만들기 (모든 세션 끊김)   // 관리 탭 「대의원 코드 보기」 (대의원 세션만)
@@ -2514,6 +2531,7 @@ function admActions_() {
 }
 // 대의원이 숨기기·지우기를 하면 「관리 기록」 탭에 한 줄 (내용은 안 남김)
 function admLog_(what, id) {
+  if (_TM) return;   // 테스트 모드에서 한 일은 「관리 기록」에 남기지 않음
   var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(ADM_LOG);
   if (!s) { s = ss.insertSheet(ADM_LOG); s.appendRow(['때', '한 일', '글 번호']); s.setFrozenRows(1); }
   s.appendRow([Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), what, id]);
@@ -2780,4 +2798,97 @@ function pushJwt_(aud, keys) {
 function authProbe() {
   var r = UrlFetchApp.fetch('https://www.google.com', { muteHttpExceptions: true });
   Logger.log('code=' + r.getResponseCode() + ' user=' + Session.getEffectiveUser().getEmail());
+}
+
+// =====================================================================
+//  대의원 테스트 모드 (v19)
+// =====================================================================
+// 대의원이 관리 탭 「한눈에」에서 켜면, 그 대의원 세션이 바꾸는 모든 것이 「테스트_」로 시작하는 숨김 탭에만 들어가요.
+// 진짜 장부(고충·안건·처리기록·댓글·소식·일정·대의원대회)는 열지도 쓰지도 않아요. 알림도 안 가고, 조합원 화면·합계도 그대로예요.
+// 60분이 지나거나, 나가기를 누르거나, 대의원 코드가 바뀌면 꺼져요. 저장하는 것은 세션 표의 해시와 끝나는 시각뿐이에요(휴대폰 정보 없음).
+var TM = { prefix: '테스트_', minutes: 60, keys: ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'NEWS', 'EVENT', 'MEET'] };
+// 테스트 모드에서 막는 일: 진짜 설정·자리·차단·대의원 코드를 바꾸는 것 (테스트 탭으로 보낼 수 없는 것)
+var TM_BLOCK = { gateChange: 1, seatsIdle: 1, seatsAll: 1, seatAuto: 1, admRegen: 1, block: 1, unblock: 1, waitOk: 1, waitNo: 1, testClear: 1, fixWords: 1 };
+// 화면이 아는 테스트 모드 상태(_tm)와 달라도 되는 일 (읽기·상태 맞추기)
+var TM_FREE = { testModeGet: 1, testModeSet: 1, appData: 1, stats: 1, logout: 1, pushSub: 1, pushUnsub: 1, admCode: 1 };
+var TM_ACTS = { testModeGet: 1, testModeSet: 1, testDataClear: 1, testSeed: 1 };
+var TM_NO = '테스트 모드에서는 할 수 없어요';
+var _TM = false;   // 이번 요청이 테스트 모드인지 (doPost가 매번 false로 시작)
+function tmReal_() { return TM.keys.map(function (k) { return TAB[k]; }); }
+// 허용 목록: 「테스트_」 + 진짜 장부 7개 탭 이름만 테스트 탭으로 인정
+function tmAllowed_(name) { name = str_(name); return name.indexOf(TM.prefix) === 0 && tmReal_().indexOf(name.slice(TM.prefix.length)) >= 0; }
+function tmName_(name) { return tmReal_().indexOf(name) >= 0 ? TM.prefix + name : name; }
+function tmMake_(name) {
+  if (!tmAllowed_(name)) throw new Error('테스트 탭 이름이 아니에요');
+  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name);
+  if (s) return s;
+  s = ss.insertSheet(name);
+  var real = ss.getSheetByName(name.slice(TM.prefix.length));   // 머리글(1행)만 복사
+  if (real) {
+    var lc = real.getLastColumn ? real.getLastColumn() : real.getMaxColumns();
+    if (lc > 0) s.getRange(1, 1, 1, lc).setValues(real.getRange(1, 1, 1, lc).getValues());
+  }
+  try { s.setFrozenRows(1); } catch (e) {}
+  try { s.hideSheet(); } catch (e) {}
+  return s;
+}
+function tmEnsureAll_() { tmReal_().forEach(function (n) { tmMake_(TM.prefix + n); }); }
+function tmList_() { try { return JSON.parse(admProps_().getProperty('admTM') || '[]'); } catch (e) { return []; } }
+function tmLeft_(h) {
+  var now = Date.now(), it = tmList_().filter(function (x) { return x && x.h === h && x.x > now; })[0];
+  return it ? Math.ceil((it.x - now) / 1000) : 0;
+}
+function tmState_(h) { var left = tmLeft_(h); return { on: left > 0, left: left, minutes: TM.minutes }; }
+function tmSet_(h, on) {
+  return withLock_(function () {
+    var now = Date.now(), l = tmList_().filter(function (x) { return x && x.x > now && x.h !== h; });
+    if (on) l.push({ h: h, x: now + TM.minutes * 60000 });
+    if (l.length) admProps_().setProperty('admTM', JSON.stringify(l)); else admProps_().deleteProperty('admTM');
+    return l.length;
+  });
+}
+// 진짜 장부 7개 탭 전체의 지문(해시). 테스트 기록을 비우기 전과 뒤가 같아야 해요.
+function tmRealHash_() {
+  var ss = SpreadsheetApp.getActive();
+  return sha256_(JSON.stringify(tmReal_().map(function (n) {
+    var s = ss.getSheetByName(n);
+    if (!s) return [n, null];
+    var last = s.getLastRow(), mc = s.getMaxColumns();
+    return [n, last >= 1 && mc >= 1 ? s.getRange(1, 1, last, mc).getValues().map(function (r) {
+      return r.map(function (v) { return v instanceof Date ? v.getTime() : v; });
+    }) : []];
+  })));
+}
+// 「테스트_」 탭만 비워요 (머리글은 남김). 허용 목록 밖의 탭은 열지 않고, 진짜 장부 지문이 달라지면 멈춰요.
+function tmClear_() {
+  return withLock_(function () {
+    var ss = SpreadsheetApp.getActive(), before = tmRealHash_(), out = { total: 0, tabs: 0, realSame: true };
+    tmReal_().forEach(function (real) {
+      var name = TM.prefix + real;
+      if (!tmAllowed_(name) || name === real) throw new Error('테스트 탭이 아니어서 멈췄어요');
+      var s = ss.getSheetByName(name);
+      if (!s) return;
+      if (s.getName && s.getName() !== name) throw new Error('테스트 탭이 아니어서 멈췄어요');
+      var last = s.getLastRow(), mc = s.getMaxColumns();
+      if (last >= 2) {
+        out.total += s.getRange(2, 1, last - 1, 1).getValues().filter(function (r) { return str_(r[0]); }).length;
+        s.getRange(2, 1, last - 1, mc).clearContent();
+      }
+      out.tabs++;
+    });
+    if (tmRealHash_() !== before) throw new Error('진짜 장부가 바뀐 것 같아 멈췄어요. 대표에게 알려 주세요');
+    return out;
+  });
+}
+// 시험용 고충 1건·공개 안건 1건을 테스트 탭에 넣어요 (대의원 모드에서는 고충을 보낼 수 없어서)
+function tmSeed_() {
+  if (!_TM) throw new Error('테스트 모드에서만 쓸 수 있어요');
+  return withLock_(function () {
+    var g = sheet_(TAB.GRIEV), i = sheet_(TAB.ISSUE);
+    [g, i].forEach(function (s) { if (s.getName && !tmAllowed_(s.getName())) throw new Error('테스트 탭이 아니어서 멈췄어요'); });
+    var gn = 'G' + nextNum_(g, 'G'), an = 'A' + nextNum_(i, 'A');
+    g.appendRow([gn, weekOf_(today_()) + ' 주', '고충', '안전', '[시험] 휴게실 냉방이 약해요', '테스트 모드에서 넣은 시험용 고충이에요. 진짜 장부에는 없어요.', code_(), '접수', '', '', '', '', '']);
+    i.appendRow([an, today_(), '근무환경', '[시험] 주차장 조명을 밝혀 주세요', '테스트 모드에서 넣은 시험용 안건이에요.', '공개', 0, '대의원', '', '']);
+    return { griev: gn, issue: an };
+  });
 }
