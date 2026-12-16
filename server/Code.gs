@@ -1,6 +1,6 @@
-// =====================================================================
+// ==============================================================
 //  8선거구 소통창구 - 서버 (구글 시트에 붙어 있는 Apps Script)
-// =====================================================================
+// ==============================================================
 //
 // ■ 이 파일이 하는 일
 //   휴대폰 앱(소통창구)이 글을 보내고 읽을 때, 이 파일이 구글 시트에 적고 꺼내 줍니다.
@@ -35,9 +35,9 @@
 // ■ 주의: 각 탭의 '열 순서'를 바꾸거나 열을 끼워 넣으면 안 됩니다. 서버는 열의 위치(A열, B열 …)로 읽습니다.
 //   (1행 제목 글자는 서버가 읽지 않으므로 바꿔도 괜찮습니다.)
 
-// =====================================================================
+// ==============================================================
 //  설정 묶음 (기술 설정) - 보통은 바꾸지 않습니다
-// =====================================================================
+// ==============================================================
 
 // 탭 이름. 시트에서 탭 이름을 바꾸면 여기도 똑같이 바꿔야 합니다.
 var TAB = {
@@ -50,6 +50,7 @@ var TAB = {
   EVENT: '일정',               // 앱 달력
   NEWS: '소식',                // 앱 공지
   MEAL: '식사메뉴',            // (숨김) 식사메뉴 사진 기록 (사진은 드라이브 「소통창구_식사메뉴」 폴더)
+  PROD: '주간생산계획',        // (숨김) 주간생산계획 사진 기록 (사진은 드라이브 「소통창구_주간생산계획」 폴더)
   SEATS: '참여기록',            // (숨김) 휴대폰 자리 지문
   BACKUP: '복구(암호화)',        // (숨김) 암호화된 기록 보관
   IMPORT_LOG: '공지 읽기 기록', // (숨김) 공지 사진 읽기 결과 한 줄씩
@@ -124,9 +125,9 @@ var PENDING = '확인 대기';                                    // 소식·일
 var SHOW_STATES = [PENDING, '공개'];                          // 소식·일정 F열 선택 목록 (비워 두면 공개와 같음)
 var NOTICE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 
-// =====================================================================
+// ==============================================================
 //  앱 열기 (예전 링크)
-// =====================================================================
+// ==============================================================
 function doGet() {
   // 「설정」 B6에 새 앱 주소(설치형)가 있으면 그쪽으로 안내합니다. 비어 있으면 예전처럼 여기서 앱이 열립니다.
   var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS), next = s ? str_(s.getRange(CELL.NEXT_URL).getValue()) : '';
@@ -151,12 +152,12 @@ function doGet() {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
 
-// =====================================================================
+// ==============================================================
 //  앱이 부르는 창구 (JSON)
-// =====================================================================
+// ==============================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet', 'mealList', 'mealImg'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet', 'mealList', 'mealImg', 'prodList', 'prodImg', 'photoOcr'];
 function doPost(e) {
   var out;
   _TM = false;
@@ -166,7 +167,7 @@ function doPost(e) {
       likeIssue: likeIssue, addComment: addComment, reportComment: reportComment, ping: ping,
       saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta, clearTest: clearTest,
       adminLogin: adminLogin, admin: admin, adminSetup: adminSetup,
-      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe, mealImg: mealImg };
+      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe, mealImg: mealImg, prodImg: prodImg };
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
     out = { ok: true, data: fns[req.fn].apply(null, args) };
@@ -180,9 +181,9 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// =====================================================================
+// ==============================================================
 //  공통 도우미
-// =====================================================================
+// ==============================================================
 // 예전 행의 출처 값(옛 낱말)도 새 말로 보여 줘요. 새로 쓰는 값은 ISSUE_SRCS[0].
 var OLD_SRC = '\uB3D9\uB8CC \uC81C\uC548';
 function srcName_(v) { v = str_(v); return !v || v === OLD_SRC ? ISSUE_SRCS[0] : v; }
@@ -336,9 +337,9 @@ function code_() {   // 8자리 무작위 코드 (UUID의 난수를 사용)
 function normCode_(c) { return str_(c).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function normNum_(n) { n = str_(n).toUpperCase().replace(/[^A-Z0-9]/g, ''); return 'G' + n.replace(/^G/, ''); }
 
-// =====================================================================
+// ==============================================================
 //  선거구 입장 코드와 자리
-// =====================================================================
+// ==============================================================
 // 「설정」 탭 B1에 적은 코드를 아는 사람만 앱을 보고 쓸 수 있습니다. 모두 같은 코드라 누구인지는 알 수 없습니다.
 // 코드가 새면 B1을 바꾸고 카톡방에 새 코드를 공지하세요. 바꾸는 즉시 모든 휴대폰이 새 코드를 다시 넣어야 합니다.
 // 「설정」 B1~B11을 한 번에 읽어 이번 요청 동안 씁니다 (요청마다 시트를 여러 번 읽지 않게)
@@ -432,9 +433,9 @@ function 자리모두비우기() {
   ui.alert('자리를 모두 비웠습니다.');
 }
 
-// =====================================================================
+// ==============================================================
 //  참여 수 (휴대폰마다 무작위 번호, 하루 한 번)
-// =====================================================================
+// ==============================================================
 // 고충·안건·댓글에는 이 번호를 보내지 않으므로 글과 연결되지 않습니다. 결과는 「홈」 탭에 숫자로 보입니다.
 function ping(key) {
   gate_(key);
@@ -459,9 +460,9 @@ function joined_() {
   return { all: r.length, week: since(6), month: since(29), total: total, of: total ? ' / ' + total + '명' : '대' };
 }
 
-// =====================================================================
+// ==============================================================
 //  공개 데이터 (앱 첫 화면에 보이는 것)
-// =====================================================================
+// ==============================================================
 // 읽기 결과를 60초 동안 서버 캐시에 담아 둡니다. 앱에서 글·댓글·공감·관리를 하면 바로 새로 만들어요 (시트에서 직접 고친 건 1분 안에 보임).
 function bump_() { if (_TM) return; try { CacheService.getScriptCache().put('dver', Date.now().toString(36) + Math.random().toString(36).slice(2, 8), SIX_HOURS); } catch (e) {} }
 function getData(key) {
@@ -537,7 +538,7 @@ function data_(test, adm) {
   var url = '';
   try { url = ScriptApp.getService().getUrl(); } catch (e) {}
   return JSON.stringify({ today: today_(), url: url, test: !!test, dist: distName_(), adm: adm ? 1 : undefined,
-    report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news, meals: mealPub_() });
+    report: report_(griev, hist, meets), issues: issues, meets: meets, events: events, news: news, meals: mealPub_(), plans: prodPub_() });
 }
 
 // 이달의 숫자 (건수만, 내용 없음)
@@ -563,9 +564,9 @@ function report_(griev, hist, meets) {
   };
 }
 
-// =====================================================================
+// ==============================================================
 //  블라인드 라인 (고충)
-// =====================================================================
+// ==============================================================
 function submitGrievance(key, form) {
   gate_(key); notBlocked_(key);
   var kind = KINDS.indexOf(str_(form && form.kind)) >= 0 ? str_(form.kind) : '고충';
@@ -604,9 +605,9 @@ function checkGrievance(key, num, code) {
     reply: str_(r[8]), linked: linked };
 }
 
-// =====================================================================
+// ==============================================================
 //  공개 라인 (안건 · 공감 · 댓글)
-// =====================================================================
+// ==============================================================
 function submitIssue(key, form) {
   gate_(key); notBlocked_(key);
   var cat = CATS.indexOf(str_(form && form.cat)) >= 0 ? str_(form.cat) : '기타';
@@ -732,9 +733,9 @@ function distName_() {
 }
 function escHtml_(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
-// =====================================================================
+// ==============================================================
 //  기록 복구 (휴대폰을 바꿀 때 '보낸 글 목록'을 되찾기)
-// =====================================================================
+// ==============================================================
 // 휴대폰이 복구 코드로 기록을 잠가서(암호화) 보내면, 여기서는 그 잠긴 덩어리만 맡아 둡니다.
 // - id: 복구 코드에서 만든 64자리 표식. 시트에는 이것조차 그대로 두지 않고 한 번 더 지문(해시)으로 바꿔 둡니다.
 // - blob: 잠긴 기록. 서버에는 열쇠가 없어서 풀 수 없습니다.
@@ -846,9 +847,9 @@ function pruneBackups_(s) {
   if (keep.length) s.getRange(2, 1, keep.length, 6).setValues(keep.map(function (r) { return ["'" + str_(r[0]), "'" + str_(r[1]), r[2], "'" + str_(r[3]), str_(r[4]), str_(r[5])]; }));
 }
 
-// =====================================================================
+// ==============================================================
 //  대의원 알림 (주 1회 메일)
-// =====================================================================
+// ==============================================================
 // 선거구가 작아서 새 글이 들어온 날만 알아도 글쓴이를 짐작할 수 있습니다. 그래서 월요일 아침에 한 주 치 건수만 모아 보냅니다.
 // 처음 한 번: 메뉴 [소통창구 관리] → [월요일 아침 알림 켜기] → 권한 허용. (알림은 켠 사람의 메일로 갑니다)
 function 알림켜기() {
@@ -879,9 +880,9 @@ function dailyDigest(force) {
     '안건 장부 열기: ' + url + '\n\n(내용은 메일에 담지 않습니다. 시트에서 확인하세요.)');
 }
 
-// =====================================================================
+// ==============================================================
 //  시트 메뉴
-// =====================================================================
+// ==============================================================
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('소통창구 관리')
     .addItem('시트 보기 좋게 정리하기', 'setupSheet')
@@ -1014,9 +1015,9 @@ function 인수인계() {
   ss.setActiveSheet(s);
 }
 
-// =====================================================================
+// ==============================================================
 //  시트 보기 좋게 정리하기 (메뉴 → '시트 보기 좋게 정리하기')
-// =====================================================================
+// ==============================================================
 // 여러 번 눌러도 안전합니다. 글(2행부터)은 지우거나 순서를 바꾸지 않고, 열 위치도 그대로 둡니다.
 // 하는 일: 1행 제목과 설명 메모, 열 너비, 줄바꿈, 선택 목록(드롭다운), 상태 색깔, 탭 순서·색깔,
 //          기술용 탭 숨기기, 「홈」(관리판)과 「사용법」 탭 새로 그리기. 없는 탭은 빈 탭으로 만듭니다.
@@ -1135,7 +1136,7 @@ function columns_() {
 
 var WORK_TABS = ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'MEET', 'EVENT', 'NEWS'];   // 사람이 일하는 탭 (이 순서로)
 var HIDDEN_TABS = ['SEATS', 'BACKUP'];                                            // 기술용 탭 (맨 뒤, 숨김)
-var LAZY_HIDDEN_TABS = ['IMPORT_LOG', 'MEAL'];                                            // 필요할 때 생기는 숨김 탭 (정리하기로 만들지는 않음)
+var LAZY_HIDDEN_TABS = ['IMPORT_LOG', 'MEAL', 'PROD'];                                            // 필요할 때 생기는 숨김 탭 (정리하기로 만들지는 않음)
 
 function setupSheet() {
   var ss = SpreadsheetApp.getActive(), cols = columns_();
@@ -1504,9 +1505,9 @@ function drawHelp_(s) {
   });
 }
 
-// =====================================================================
+// ==============================================================
 //  공지 사진 읽기 (Gemini)
-// =====================================================================
+// ==============================================================
 // 드라이브 「공지 넣기」 폴더의 사진·PDF를 Gemini에 보내 공지와 일정을 뽑고, 「소식」「일정」 탭에 '확인 대기'로 넣습니다.
 // - 다 읽은 파일은 「처리됨」 폴더로 옮깁니다. 실패하면 파일은 그대로 두고 「공지 읽기 기록」 탭에 한 줄 남깁니다.
 // - 키는 스크립트 속성 GEMINI_API_KEY → 없으면 「설정」 B8 에서 읽습니다. 키는 어디에도 기록하지 않습니다.
@@ -1921,9 +1922,9 @@ function shareLink_() {
   return exec;
 }
 
-// =====================================================================
+// ==============================================================
 //  자리 정리 · 차단 (누구인지 모르는 채로)
-// =====================================================================
+// ==============================================================
 // - 날짜는 그 주 월요일로만 남겨, 언제 들어왔는지·언제 썼는지로 사람을 짐작하기 어렵게 합니다.
 // - 「참여기록」은 들어온 순서가 드러나지 않게 자리 지문 순서로 섞어 둡니다.
 // - 댓글·안건 제안에는 '차단용 표식'을 남깁니다. 표식은 글마다 달라서 같은 사람이 쓴 글끼리 묶어 볼 수 없고,
@@ -2013,9 +2014,9 @@ function 코드바꾸고모두재입장() {
   ui.alert('입장 코드를 바꾸고 자리를 모두 비웠어요.\n카톡 단톡방에 새 코드를 공지해 주세요. 예:\n\n[' + distName_() + ' 소통창구] 입장 코드가 바뀌었어요. 앱을 열고 새 코드 ' + code + ' 를 넣어 주세요.');
 }
 
-// =====================================================================
+// ==============================================================
 //  대표 테스트 모드 (「설정」 B11 = 대표 테스트 코드)
-// =====================================================================
+// ==============================================================
 // 입장 화면에 이 코드를 넣으면 실제 앱을 그대로 써 볼 수 있어요. 자리를 쓰지 않고(총원에 안 셈),
 // 쓴 글·댓글·기록에는 '테스트' 표시가 붙어 다른 사람에게 보이지 않아요. B1(입장 코드)을 바꿔도 그대로예요.
 var TEST_MARK = '테스트';
@@ -2100,9 +2101,9 @@ function 테스트코드새로만들기() {
   ui.alert('새 대표 테스트 코드: ' + code + '\n\n앱 입장 화면에 이 코드를 넣으면 테스트 모드로 들어가요. 다른 사람에게 알려 주지 마세요.');
 }
 
-// =====================================================================
+// ==============================================================
 //  대의원 모드 (앱에서 관리하기)
-// =====================================================================
+// ==============================================================
 // 대의원 코드(20자)의 기준은 스크립트 속성 adminCode. 「설정」 B12 칸은 보기용 (손으로 바꾸면 새 무작위 코드로 바뀜). 메뉴 [대의원 코드 보기 / 새로 만들기].
 // 앱은 코드를 한 번만 보내고, 12시간짜리 세션 표(토큰)를 받아 씁니다. 서버에는 토큰의 해시만 남아요.
 // 코드를 새로 만들면 모든 세션이 바로 끊겨요. 틀린 코드 5번마다 잠금이 15분 → 1시간 → 6시간 → 24시간으로 길어져요.
@@ -2259,7 +2260,7 @@ function admActions_() {
     // ----- 대의원 테스트 모드 -----
     testModeGet: function (a, h) { return tmState_(h); },
     testModeSet: function (a, h) { tmSet_(h, !!a.on); if (a.on) tmEnsureAll_(); _TM = !!a.on; return tmState_(h); },
-    testDataClear: function () { var mt = mealTrashTest_(), out = tmClear_(); out.mealFiles = mt; return out; },
+    testDataClear: function () { var mt = mealTrashTest_(), pt = prodTrashTest_(), out = tmClear_(); out.mealFiles = mt; out.prodFiles = pt; return out; },
     // ----- 팝업 공지 내리기 (H·I열만 비움, 소식·일정 글은 그대로) -----
     popOff: function (a) {
       var spec = ADM_TABS[a.tab];
@@ -2277,7 +2278,13 @@ function admActions_() {
     mealList: function () { return mealList_(); },
     mealUpload: function (a) { return mealUpload_(a); },
     mealOff: function (a) { return mealOff_(a); },
+    photoOcr: function (a) { return photoOcr_(a); },
     mealImg: function (a) { return mealImg_(a.k); },
+    // ----- 주간생산계획 -----
+    prodList: function () { return prodList_(); },
+    prodUpload: function (a) { return prodUpload_(a); },
+    prodOff: function (a) { return prodOff_(a); },
+    prodImg: function (a) { return prodImg_(a.k); },
     testSeed: function () { return tmSeed_(); },
     stats: function (a, h) {
       var j = joined_(), g = rowsPad_(TAB.GRIEV, 12).filter(function (r) { return str_(r[0]); });
@@ -2616,9 +2623,9 @@ function 대의원코드새로만들기() {
 }
 
 
-// =====================================================================
+// ==============================================================
 //  자리 대기 (자리가 다 찼을 때) - 대의원이 승인하면 그 휴대폰이 들어옵니다
-// =====================================================================
+// ==============================================================
 // 자리 수는 선거구 인원수 그대로. 다 찼는데 오래 안 쓴 자리도 없으면, 입장 코드가 맞는 새 휴대폰을 거절하지 않고 '대기'로 둡니다.
 // 대기에는 자리 지문(해시)과 그 주 월요일 날짜, 짧은 무작위 이름표(대의원 화면용)만 남깁니다. 누구인지는 알 수 없습니다.
 // 대기는 최대 WAIT.max건, WAIT.days일이 지나면 사라집니다. 거절한 휴대폰은 WAIT.days일 동안 다시 대기를 걸 수 없습니다.
@@ -2676,9 +2683,9 @@ function waitNo_(lab) {
 // 대기 중인 휴대폰이 승인됐는지 가볍게 확인 (자리가 있으면 true, 아니면 WAIT/WAIT_NO/FULL 오류)
 function seatCheck(key) { gate_(key); return true; }
 
-// =====================================================================
+// ==============================================================
 //  새 소식 알림 (홈 화면에 추가한 휴대폰, 무료 Web Push)
-// =====================================================================
+// ==============================================================
 // - 돈이 드는 서비스는 쓰지 않습니다. 구글·애플·모질라의 무료 푸시 창구로 '내용 없는 신호'만 보내고,
 //   휴대폰이 「소통창구에 새 소식이 올라왔어요」라는 같은 문구만 띄웁니다. 글 내용은 보내지 않습니다.
 // - 받는 휴대폰 주소(푸시 주소)는 스크립트 속성에 따로 보관하고, 자리 지문과 연결하지 않습니다.
@@ -2865,13 +2872,13 @@ function authProbe() {
   Logger.log('code=' + r.getResponseCode());   // v20: 계정 이메일은 로그에 남기지 않음
 }
 
-// =====================================================================
+// ==============================================================
 //  대의원 테스트 모드 (v19)
-// =====================================================================
+// ==============================================================
 // 대의원이 관리 탭 「한눈에」에서 켜면, 그 대의원 세션이 바꾸는 모든 것이 「테스트_」로 시작하는 숨김 탭에만 들어가요.
 // 진짜 장부(고충·안건·처리기록·댓글·소식·일정·대의원대회)는 열지도 쓰지도 않아요. 알림도 안 가고, 조합원 화면·합계도 그대로예요.
 // 60분이 지나거나, 나가기를 누르거나, 대의원 코드가 바뀌면 꺼져요. 저장하는 것은 세션 표의 해시와 끝나는 시각뿐이에요(휴대폰 정보 없음).
-var TM = { prefix: '테스트_', minutes: 60, keys: ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'NEWS', 'EVENT', 'MEET', 'MEAL'] };
+var TM = { prefix: '테스트_', minutes: 60, keys: ['GRIEV', 'ISSUE', 'HIST', 'COMMENT', 'NEWS', 'EVENT', 'MEET', 'MEAL', 'PROD'] };
 // 테스트 모드에서 막는 일: 진짜 설정·자리·차단·대의원 코드를 바꾸는 것 (테스트 탭으로 보낼 수 없는 것)
 var TM_BLOCK = { gateChange: 1, seatsIdle: 1, seatsAll: 1, seatAuto: 1, admRegen: 1, block: 1, unblock: 1, waitOk: 1, waitNo: 1, testClear: 1, fixWords: 1 };
 // 화면이 아는 테스트 모드 상태(_tm)와 달라도 되는 일 (읽기·상태 맞추기)
@@ -2958,9 +2965,9 @@ function tmSeed_() {
   });
 }
 
-// =====================================================================
+// ==============================================================
 //  MEAL-BEGIN v19.2 팝업 공지 + 식사메뉴
-// =====================================================================
+// ==============================================================
 // ■ 팝업 공지: 소식·일정 탭 H열(팝업 시작)·I열(팝업 끝). 둘 다 바른 날짜일 때만 앱이 그 기간에 팝업으로 띄워요.
 //   예전 앱 버전은 이 열을 모르고, 저장할 때도 A~F열만 써서 팝업 기간은 그대로 남아요.
 //   봤는지·「오늘 그만 보기」는 휴대폰에만 저장돼요(서버로 안 옴).
@@ -3124,9 +3131,9 @@ function mealTrashTest_() {
 }
 // MEAL-END
 
-// =====================================================================
+// ==============================================================
 //  v20 블라인드: 예전 줄의 날짜 칸에 시각이 남아 있으면 날짜만 남기기 (한 번만 쓰는 정리)
-// =====================================================================
+// ==============================================================
 // - 새 글은 처음부터 날짜만(고충은 '그 주 월요일 주') 적히므로, 이 함수는 예전에 시각까지 적힌 줄이 있을 때만 뜻이 있어요.
 // - 시트 메뉴가 아니라 편집기에서 직접 실행하는 함수예요. 실행하지 않으면 아무것도 바뀌지 않습니다.
 // - 먼저 날짜만미리보기()로 바뀔 칸 수만 봅니다 (아무것도 고치지 않음).
@@ -3139,6 +3146,7 @@ var DATE_COLS = [
   { tab: 'HIST', col: 2, week: false },      // 처리기록 B열 날짜 (공개 진행 기록)
   { tab: 'GRIEV', col: 2, week: true },      // 고충 B열 받은 주
   { name: TAB.MEAL, col: 4, week: false },   // 식사메뉴 D열 올린 날 (예전에는 시각까지)
+  { name: '주간생산계획', col: 4, week: false },   // 주간생산계획 D열 올린 날 (날짜만 적지만 혹시 시각이 있으면)
   { name: ADM_LOG, col: 1, week: false }     // 관리 기록 A열 때 (예전에는 시각까지)
 ];
 function dateColName_(c) { return c.name || TAB[c.tab]; }
@@ -3190,9 +3198,9 @@ function 날짜만남기기() {
   return { ok: true, changed: done.total };
 }
 
-// =====================================================================
+// ==============================================================
 //  v20 블라인드 정리: 차단용 표식 7일, 알림 주소 90일
-// =====================================================================
+// ==============================================================
 // - 안건(I열)·댓글(H열)의 차단용 표식은 글이 올라온 날부터 7일이 지나면 비워요. 그 뒤에는 그 글로 차단할 수 없어요.
 // - 알림 주소는 마지막으로 다시 등록한 날부터 90일이 지나면 지워요. 앱은 알림을 켠 휴대폰이 열릴 때 조용히 다시 등록해요.
 // - 앱을 열 때(getData) 하루 한 번만 정리해요. 새 트리거는 만들지 않아요. 날짜는 날짜만 기록해요.
@@ -3235,4 +3243,183 @@ function pushExpire_() {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < cut) { p.deleteProperty(k); n++; }
   });
   return n;
+}
+
+// ==============================================================
+//  PROD-BEGIN 주간생산계획 (식사메뉴와 같은 방식)
+// ==============================================================
+// ■ 대의원이 앱에서 주간생산계획 사진을 올리면(앱이 줄이고 JPG로 바꿈) 시트와 같은 드라이브 폴더 안
+//   「소통창구_주간생산계획」 폴더에 저장하고, 숨김 탭 「주간생산계획」에 기간·파일 번호·올린 날(날짜만)을 적어요.
+//   글자 읽기(OCR)는 하지 않아요. 사진은 공개 링크로 공유하지 않고, 입장 코드로 들어온 휴대폰에만 서버가 직접 사진 내용을 보내 줘요.
+//   내리거나 바꾸면 예전 사진은 드라이브 휴지통으로만 가요(30일 안에 드라이브에서 되살릴 수 있어요).
+//   테스트 모드에서는 「테스트_주간생산계획」 탭과 「소통창구_주간생산계획_테스트」 폴더만 써요.
+// ■ 식사메뉴 함수는 고치지 않고, 같은 도우미(드라이브 폴더 찾기·휴지통·날짜 도우미)를 함께 써요.
+var PROD = { tab: '주간생산계획', folder: '소통창구_주간생산계획', testFolder: '소통창구_주간생산계획_테스트', prefix: '주간생산계획_', cols: 7, keep: 12, maxDays: 31, per10m: 30, img10m: 3000,
+  head: ['시작일', '끝나는 날', '파일 번호 (드라이브)', '올린 날', '상태', '크기', '파일 이름'], on: '공개', off: '내림' };
+function prodTabName_() { var n = PROD.tab; return _TM && tmReal_().indexOf(n) >= 0 ? TM.prefix + n : n; }
+function prodSheetRead_() { return SpreadsheetApp.getActive().getSheetByName(prodTabName_()); }   // 읽을 때는 만들지 않음
+function prodSheet_() {
+  var ss = SpreadsheetApp.getActive(), name = prodTabName_(), s = ss.getSheetByName(name);
+  if (!s) {
+    if (_TM) s = tmMake_(name);
+    else { s = ss.insertSheet(name); try { s.hideSheet(); } catch (e) {} }
+  }
+  if (!str_(s.getRange(1, 1).getValue())) { s.getRange(1, 1, 1, PROD.cols).setValues([PROD.head]); try { s.setFrozenRows(1); } catch (e) {} }
+  return s;
+}
+function prodRows_() {
+  var s = prodSheetRead_();
+  if (!s) return [];
+  var last = s.getLastRow();
+  if (last < 2) return [];
+  return s.getRange(2, 1, last - 1, PROD.cols).getValues().map(function (r, i) {
+    return { row: i + 2, from: dayN_(r[0]), to: dayN_(r[1]), fid: str_(r[2]), at: dateOnly_(day_(r[3])), state: str_(r[4]) || PROD.on, size: str_(r[5]), name: str_(r[6]) };
+  }).filter(function (x) { return x.fid && /^\d{4}-\d{2}-\d{2}$/.test(x.from) && /^\d{4}-\d{2}-\d{2}$/.test(x.to); });
+}
+function prodKey_(fid) { fid = str_(fid); return fid ? sha256_('prod:' + fid).slice(0, 20) : ''; }   // 식사메뉴 지문과 겹치지 않게 다른 앞말
+function prodSort_(l) { return l.sort(function (a, b) { return a.from < b.from ? 1 : a.from > b.from ? -1 : b.row - a.row; }); }   // 같은 시작일이면 나중에 올린 줄이 앞. 시각을 쓰지 않음
+// 조합원 응답용: 공개된 것만, 최근 PROD.keep개 (파일 번호 대신 지문 k만 보냄)
+function prodPub_() {
+  try {
+    return prodSort_(prodRows_().filter(function (x) { return x.state === PROD.on; })).slice(0, PROD.keep).map(function (x) {
+      var d = mealDims_(x.size);
+      return { k: prodKey_(x.fid), from: x.from, to: x.to, at: x.at.slice(0, 10), w: d.w, h: d.h };
+    });
+  } catch (e) { return []; }
+}
+function prodList_() {
+  return prodSort_(prodRows_()).slice(0, 40).map(function (x) {
+    var d = mealDims_(x.size);
+    return { row: x.row, k: prodKey_(x.fid), check: prodKey_(x.fid), from: x.from, to: x.to, at: x.at, state: x.state, size: x.size, w: d.w, h: d.h };
+  });
+}
+function prodFolder_() {
+  var p = admProps_(), ssId = SpreadsheetApp.getActive().getId(), key = _TM ? 'prodFolderT' : 'prodFolder';
+  var saved = str_(p.getProperty(key)).split('|'), f = saved[0] === ssId ? folderById_(saved[1]) : null;   // 시트를 복사했으면 새로 찾음
+  if (!f) f = childFolder_(sheetParent_(ssId), _TM ? PROD.testFolder : PROD.folder);
+  p.setProperty(key, ssId + '|' + f.getId());
+  return f;
+}
+function prodFind_(k, onlyOn) {
+  k = str_(k);
+  if (!/^[0-9a-f]{20}$/.test(k)) return null;
+  return prodRows_().filter(function (x) { return prodKey_(x.fid) === k && (!onlyOn || x.state === PROD.on); })[0] || null;
+}
+function prodUpload_(a) {
+  var from = normDate_(a.from), to = normDate_(a.to);
+  if (!from || !to) throw new Error('기간을 달력에서 골라 주세요');
+  if (to < from) throw new Error('끝나는 날이 시작일보다 앞이에요');
+  if (dDiff_(from, to) > PROD.maxDays) throw new Error('기간은 한 달까지만 정할 수 있어요');
+  var data = str_(a.data);
+  if (!data || data.length > ADM.uploadMax || !/^[A-Za-z0-9+/=]+$/.test(data)) throw new Error('사진이 너무 크거나 깨졌어요. 다시 골라 주세요');
+  if (data.slice(0, 4) !== '/9j/') throw new Error('앱에서 줄인 JPG 사진만 올릴 수 있어요. 앱을 새로고침한 뒤 다시 해 주세요');
+  var w = Math.max(0, Math.min(20000, Math.round(Number(a.w) || 0))), h = Math.max(0, Math.min(20000, Math.round(Number(a.h) || 0)));
+  var row0 = Number(a.row) || 0;
+  throttle_('adm_prod', PROD.per10m);
+  var folder = prodFolder_(), name = PROD.prefix + from + '~' + to + '.jpg';
+  var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', name)), fid = file.getId(), old = '';
+  var out;
+  try {
+    out = withLock_(function () {
+      var s = prodSheet_(), row = row0;
+      var vals = [from, to, fid, today_(), PROD.on, (w && h ? w + 'x' + h + ' · ' : '') + Math.round(data.length * 0.75 / 1024) + 'KB', name];
+      if (row) {
+        if (row < 2 || row > s.getLastRow()) throw new Error('그 주간생산계획이 없어요. 새로고침해 주세요');
+        var cur = s.getRange(row, 1, 1, PROD.cols).getValues()[0];
+        if (prodKey_(cur[2]) !== str_(a.check)) throw new Error('그 사이에 바뀌었어요. 새로고침해 주세요');
+        old = str_(cur[2]);
+        s.getRange(row, 1, 1, PROD.cols).setValues([vals]);
+      } else { s.appendRow(vals); row = s.getLastRow(); }
+      return { row: row, k: prodKey_(fid), from: from, to: to };
+    });
+  } catch (e) { try { file.setTrashed(true); } catch (x) {} throw e; }   // 시트에 못 적었으면 방금 올린 사진도 휴지통으로
+  if (old && old !== fid) out.oldTrashed = mealTrash_(old, folder);
+  return out;
+}
+function prodOff_(a) {
+  var out = withLock_(function () {
+    var s = prodSheetRead_(), row = Number(a.row) || 0;
+    if (!s || row < 2 || row > s.getLastRow()) throw new Error('그 주간생산계획이 없어요. 새로고침해 주세요');
+    var cur = s.getRange(row, 1, 1, PROD.cols).getValues()[0];
+    if (prodKey_(cur[2]) !== str_(a.check)) throw new Error('그 사이에 바뀌었어요. 새로고침해 주세요');
+    s.getRange(row, 5).setValue(PROD.off);
+    return { fid: str_(cur[2]) };
+  });
+  return { trashed: mealTrash_(out.fid, prodFolder_()) };
+}
+function prodImg_(k) {
+  throttle_('rate_prod', PROD.img10m);
+  var x = prodFind_(k, true);
+  if (!x) throw new Error('PROD_GONE');
+  var f;
+  try { f = DriveApp.getFileById(x.fid); } catch (e) { throw new Error('PROD_GONE'); }
+  if (f.isTrashed()) throw new Error('PROD_GONE');
+  var d = mealDims_(x.size);
+  return { k: str_(k), mime: 'image/jpeg', data: Utilities.base64Encode(f.getBlob().getBytes()), w: d.w, h: d.h, from: x.from, to: x.to };
+}
+// 조합원 앱: 입장 코드가 맞는 휴대폰에만 사진 내용을 보내요 (공개 링크 없음)
+function prodImg(key, k) { gate_(key); return prodImg_(k); }
+// 테스트 기록 비우기 전에: 「테스트_주간생산계획」에 적힌 사진 중 테스트 폴더 안에 있는 것만 휴지통으로
+function prodTrashTest_() {
+  if (!_TM) return 0;
+  var s = SpreadsheetApp.getActive().getSheetByName(TM.prefix + PROD.tab), n = 0;
+  if (!s || !tmAllowed_(s.getName())) return 0;
+  var last = s.getLastRow();
+  if (last < 2) return 0;
+  var fo = prodFolder_();
+  s.getRange(2, 3, last - 1, 1).getValues().forEach(function (r) { if (str_(r[0]) && mealTrash_(str_(r[0]), fo)) n++; });
+  return n;
+}
+// PROD-END
+
+//  사진 올리고 일정 만들기: 사진 글자 읽기 (구글 드라이브 무료 글자 인식)
+//  사진은 시트 주인 드라이브에 잠깐 올리고, 글자를 읽은 구글 문서를 만든 뒤 둘 다 바로 완전히 지워요.
+//  시트·속성·기록에는 사진도 읽은 글도 남기지 않아요. 돌려주는 값은 {ok, text} 또는 {ok:false, why}.
+// ==============================================================
+var PHOTO_OCR = { tag: 'sotong8_ocr_tmp_', maxB64: 2800000, per10m: 40, maxText: 12000 };
+function photoOcrDrop_(id) {
+  if (!id) return;
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {}
+  try { if (typeof Drive !== 'undefined' && Drive.Files && Drive.Files.remove) Drive.Files.remove(id); } catch (e) {}
+}
+function photoOcrSweep_() {   // 지난번에 지우지 못한 임시 파일이 있으면 먼저 지워요
+  try {
+    var it = DriveApp.searchFiles('title contains "' + PHOTO_OCR.tag + '" and trashed = false'), n = 0;
+    while (it.hasNext() && n < 20) { photoOcrDrop_(it.next().getId()); n++; }
+  } catch (e) {}
+}
+function photoOcrMakeDoc_(img, name) {
+  var blob = img.getBlob(), F = Drive.Files, doc = null;
+  if (typeof F.insert === 'function') doc = F.insert({ title: name, mimeType: MimeType.GOOGLE_DOCS }, blob, { ocr: true, ocrLanguage: 'ko' });
+  else if (typeof F.create === 'function') doc = F.create({ name: name, mimeType: MimeType.GOOGLE_DOCS }, blob, { ocrLanguage: 'ko' });
+  else if (typeof F.copy === 'function') doc = F.copy({ name: name, mimeType: MimeType.GOOGLE_DOCS }, img.getId(), { ocrLanguage: 'ko' });
+  return doc && doc.id ? String(doc.id) : '';
+}
+function photoOcr_(a) {
+  var data = str_(a.data);
+  if (!data || !/^[A-Za-z0-9+/=]+$/.test(data)) return { ok: false, why: 'bad' };
+  if (data.length > PHOTO_OCR.maxB64) return { ok: false, why: 'big' };
+  var jpg = data.slice(0, 4) === '/9j/', png = data.slice(0, 8) === 'iVBORw0K';
+  if (!jpg && !png) return { ok: false, why: 'bad' };
+  if (typeof Drive === 'undefined' || !Drive || !Drive.Files) return { ok: false, why: 'off' };
+  throttle_('adm_photo_ocr', PHOTO_OCR.per10m);
+  photoOcrSweep_();
+  var name = PHOTO_OCR.tag + Utilities.getUuid().slice(0, 8), imgId = '', docId = '', why = '', text = '';
+  try {
+    imgId = DriveApp.createFile(Utilities.newBlob(Utilities.base64Decode(data), jpg ? 'image/jpeg' : 'image/png', name + (jpg ? '.jpg' : '.png'))).getId();
+    docId = photoOcrMakeDoc_(DriveApp.getFileById(imgId), name + '_doc');
+    if (!docId) why = 'off';
+    else {
+      text = String(DocumentApp.openById(docId).getBody().getText() || '').replace(/\r\n?/g, '\n').trim();
+      if (!text) why = 'empty';
+    }
+  } catch (e) {
+    var m = String(e && e.message || e);
+    why = /not enabled|is not defined|Drive API|access not granted|권한|permission/i.test(m) ? 'off' : 'fail';
+  } finally {
+    photoOcrDrop_(docId);
+    photoOcrDrop_(imgId);
+  }
+  if (why) return { ok: false, why: why };
+  return { ok: true, text: text.slice(0, PHOTO_OCR.maxText) };
 }

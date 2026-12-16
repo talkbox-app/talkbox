@@ -1,11 +1,12 @@
 // 화면 파일만 저장해 두고(빨리 열리게), 데이터는 항상 서버에서 새로 받습니다.
+// 주간생산계획 사진도 「sotong8-prod」 칸에 최근 6장만 보관해요.
 // v19.2: 식사메뉴 사진은 앱이 따로 「sotong8-meal」 칸에 최근 6장만 보관해요(오프라인에서 보기용). 업데이트 때 지우지 않아요.
-var V='sotong8-v20',MEAL='sotong8-meal',SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
+var V='sotong8-v21',MEAL='sotong8-meal',PROD='sotong8-prod',SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./apple-touch-icon.png'];
 // 새 버전은 바로 바꾸지 않고 기다려요. 앱이 「새 버전이 있어요 · 업데이트」 띠를 보여 주고, 누르면 'skip'을 보내요.
 // (예전 방식 v11 이하에서 넘어올 때만 한 번 바로 바꿔요: 예전 화면은 이 신호를 모르기 때문)
 self.addEventListener('install',function(e){e.waitUntil(caches.open(V).then(function(c){return c.addAll(SHELL)}).then(function(){return caches.keys()}).then(function(ks){if(ks.some(function(k){return /^sotong8-v([0-9]|1[01])$/.test(k)}))return self.skipWaiting()}))});
 self.addEventListener('message',function(e){if(e.data==='skip')self.skipWaiting()});
-self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==V&&k!==MEAL}).map(function(k){return caches.delete(k)}))}));self.clients.claim()});
+self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return k!==V&&k!==MEAL&&k!==PROD}).map(function(k){return caches.delete(k)}))}));self.clients.claim()});
 self.addEventListener('fetch',function(e){var u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
   e.respondWith(fetch(e.request).then(function(r){var c=r.clone();caches.open(V).then(function(x){x.put(e.request,c)});return r}).catch(function(){return caches.match(e.request)}))});
 // 새 소식 알림: 서버는 내용 없는 신호만 보내요. 휴대폰은 늘 같은 문구만 띄워요 (글 내용은 알림에 안 나감)
