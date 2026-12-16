@@ -305,7 +305,8 @@ select.in.sel{-webkit-appearance:none;appearance:none;display:block;min-height:5
 .popn .ppb{white-space:pre-line;font-size:16px;margin:0 0 18px;overflow-wrap:anywhere}
 .popn .btn{margin-top:0;min-height:52px}
 .popn .row .btn{font-size:15px;min-height:48px}
-.ppflash{animation:ppf 2.4s ease-out}
+/* v22: 강조 2.4초 → 0.9초 (제거 시간과 맞춤) */
+.ppflash{animation:ppf .9s ease-out}
 @keyframes ppf{0%,40%{background:rgba(43,94,245,.16)}100%{background:transparent}}
 .ppbox{margin-top:18px}
 /* v19.2 식사메뉴 */
@@ -393,7 +394,7 @@ html.admmode .mvh{padding-top:calc(48px + env(safe-area-inset-top))}
 .stp i.on{transform-origin:left center;animation:mFill .3s ease-out both}
 .stp i.on.m2{animation-delay:.18s}.stp i.on.m3{animation-delay:.36s}.stp i.on.m4{animation-delay:.54s}
 .stp b.on{animation:mShieldIn .26s ease-out both}
-.stp b.on.m1{animation-delay:.22s}.stp b.on.m2{animation-delay:.4s}.stp b.on.m3{animation-delay:.58s}.stp b.on.m4{animation-delay:.76s}
+.stp b.on.m1{animation-delay:.22s}.stp b.on.m2{animation-delay:.4s}.stp b.on.m3{animation-delay:.58s}.stp b.on.m4{animation-delay:.64s}/* v22: 마지막 칸 .76+.26=1.02초 → .64+.26=.90초 */
 .ndot.mPulse,.nb.mPulse{animation:mPulse .45s ease-in-out 2}
 #like{position:relative;overflow:visible}
 .mHeart{position:absolute;left:50%;top:-4px;pointer-events:none;color:#ff6b81;animation:mHeart .8s ease-out both}
@@ -440,6 +441,50 @@ nav.tab button.admtab.mGlow{animation:mGlow .9s ease-out}
 .ckCv{position:absolute;pointer-events:none;transform-origin:right center;animation:mWipe .4s ease-in-out .05s both}
 @keyframes mWipe{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .evnote{white-space:pre-line;overflow-wrap:anywhere}
+
+/* ===== v22 모션 시안: 아직 움직임이 없던 곳에 차분한 움직임 추가 (모두 1초 안에 끝, 반복 없음) · CSS/바닐라 JS만 ===== */
+@keyframes m2Dlg{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes m2Out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(14px) scale(.97)}}
+@keyframes m2FadeOut{from{opacity:1}to{opacity:0}}
+@keyframes m2SheetOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(40px)}}
+@keyframes m2ViewOut{from{opacity:1;transform:none}to{opacity:0;transform:scale(.94)}}
+@keyframes m2PageOut{from{opacity:1;transform:none}to{opacity:0;transform:translateX(36px)}}
+@keyframes m2SlideR{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes m2SlideL{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@keyframes m2In{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes m2Bump{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+@keyframes m2ToastIn{from{opacity:0;transform:translate(-50%,16px) scale(.96)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes m2ToastOut{from{opacity:1;transform:translate(-50%,0) scale(1)}to{opacity:0;transform:translate(-50%,8px) scale(.98)}}
+@keyframes m2CmNew{0%{opacity:0;transform:translateY(10px);background:var(--c2)}45%{opacity:1;transform:none;background:var(--c2)}100%{background:transparent}}
+@keyframes m2Day{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* 1. 「취소 / ✓ 확인」 팝업·대화상자: 상자가 살짝 커지며 올라와요 (팝업 공지는 기존 움직임 그대로) */
+.mdl:not(.popn)>.box{animation:m2Dlg .26s cubic-bezier(.2,.7,.3,1) both}
+/* 2. 닫힘: 닫힌 팝업의 보이는 모습만 잠깐 남겨 사라지게 해요 (원래 팝업은 바로 지워져서 누르기·시험은 그대로) */
+.m2gh{pointer-events:none!important}
+.m2gh.m2DlgOut{animation:m2FadeOut .18s ease-in both}.m2gh.m2DlgOut>.box{animation:m2Out .18s ease-in both}
+.m2gh.m2SheetOut{animation:m2FadeOut .18s ease-in both}.m2gh.m2SheetOut>div{animation:m2SheetOut .18s ease-in both}
+.m2gh.m2ViewOut{animation:m2ViewOut .2s ease-in both}
+.m2gh.m2PageOut{animation:m2PageOut .2s ease-in both}
+/* 3. 말하기 단계 넘기기: 다음 단계는 오른쪽에서, 이전 단계는 왼쪽에서 */
+#talk>.flow.m2SlideR{animation:m2SlideR .26s cubic-bezier(.2,.7,.3,1) both}#talk>.flow.m2SlideL{animation:m2SlideL .26s cubic-bezier(.2,.7,.3,1) both}
+/* 4. 안건 거르개·정렬: 목록이 위에서부터 차례로 나타나요 (마지막 항목까지 .70초) */
+#iList.m2List>.li,#iList.m2List>.empty,#mList.m2List>.li,#mList.m2List>.empty{animation:m2In .3s ease-out both;animation-delay:calc(var(--m2i,0)*50ms)}
+/* 5. 칩·고르기 버튼·탭: 누르면 살짝 들어갔다 돌아와요 */
+.chips button,.pills button,.sortbar span button,.admTabs button{transition:transform .12s ease-out,background-color .15s,color .15s}
+.m2Tap{animation:m2Bump .26s ease-out}
+/* v22c: 아래 탭·주요 버튼 아이콘마다 뜻에 맞는 움직임. 아이콘 안쪽만 transform·stroke-dashoffset으로, 0.4~0.6초 한 번 */
+nav.tab button svg,.opt .ic svg,#pushHome .icB,#rfBtn svg{overflow:visible}
+.icCalP,.icShine,.icLockS{transform-box:fill-box}
+.icCalP{transform-origin:50% 0%}
+/* 6. 토스트: 아래에서 살짝 올라오며 나타나고, 사라질 때도 부드럽게 */
+.toast.show.m2TIn{animation:m2ToastIn .24s cubic-bezier(.2,.7,.3,1) both}
+.toast.m2TOut{animation:m2ToastOut .22s ease-in both}
+/* 7. 댓글 남기기: 새로 달린 댓글이 올라오며 잠깐 옅은 바탕으로 표시돼요 (0.9초) */
+.cm.m2CmNew{animation:m2CmNew .9s ease-out both}
+/* 8. 달력에서 날짜 고르기: 그날 일정 목록이 살짝 올라오며 바뀌어요 */
+#calDay.m2Day>*{animation:m2Day .24s ease-out both}
+/* 9. 주간생산계획 크게 보기: 식사메뉴처럼 부드럽게 열려요 */
+#prodV.m2ViewIn{animation:mMeal .3s ease-out both;transform-origin:center 40%}
 
 /* 사진 올리고 일정 만들기: 두 입구 버튼을 나란히, 라인 고르기 */
 .pspair{display:flex;gap:8px;align-items:stretch}.pspair>.ak,.pspair>div{flex:1 1 0;min-width:0}
@@ -634,7 +679,7 @@ function glueInfo(){[].forEach.call(document.querySelectorAll('.info:not([data-g
 new MutationObserver(glueInfo).observe(document.body,{childList:true,subtree:true});glueInfo();
 new MutationObserver(function(){if(DIST==='8선거구')return;var n=DIST;DIST='8선거구';applyDist(n)}).observe(document.body,{childList:true,subtree:true});
 var CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M9 5l7 7-7 7"/></svg>';
-var I={lock:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3z"/></svg>',
+var I={lock:'<svg viewBox="0 0 24 24" fill="currentColor"><path class="lkS" d="M8.5 11V7a3.5 3.5 0 0 1 7 0v4" fill="none" stroke="currentColor" stroke-width="2"/><rect class="lkB" x="4" y="10" width="16" height="12" rx="2"/></svg>',
   msg:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.5 1.4 4.7 3.6 6.2L5 21l4.2-2.3c.9.2 1.8.3 2.8.3 5.5 0 10-3.6 10-8s-4.5-8-10-8z"/></svg>',
   bell:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6v4l-2 3v1h16v-1l-2-3V8a6 6 0 0 0-6-6zm-2 17a2 2 0 0 0 4 0z"/></svg>',
   vote:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm5.6 12.4 6.1-6.1-1.4-1.4-4.7 4.7-2.3-2.3-1.4 1.4z"/></svg>'};
@@ -1687,7 +1732,7 @@ function popShow(l,i){var old=$('#popN');if(old)old.remove();if(i>=l.length)retu
     if(a==='close')return next();
     if(a==='more'){w.remove();return popGo(p)}});
   w.addEventListener('keydown',function(e){if(e.key==='Escape')w.remove()});setTimeout(function(){var c=w.querySelector('[data-pp="more"]');c&&c.focus()},30)}
-function flash(el){if(!el)return;el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('ppflash');setTimeout(function(){el.classList.remove('ppflash')},2400)}
+function flash(el){if(!el)return;el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('ppflash');setTimeout(function(){el.classList.remove('ppflash')},900)}
 function popGo(p){go('cal');var x=p.x;
   if(p.kind==='e'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')){calY=+x.date.slice(0,4);calM=+x.date.slice(5,7)-1;calSel=x.date;drawCal();setTimeout(function(){flash(document.querySelector('#calDay [data-ek="'+eKey(x)+'"]')||$('#calDay'))},120);return}
   setTimeout(function(){flash(document.querySelector('#nList [data-nk="'+nKey(x)+'"]'))},120)}
@@ -1859,14 +1904,14 @@ var _mlAk=admAk;admAk=function(b){var a=b.dataset.ak;if(a==='mlNew'){mlNew(0);re
 /* ===== 주간생산계획 (식사메뉴와 같은 방식) =====
    대의원이 주간생산계획표를 스캔·촬영해 올려요. 앱이 사진을 돌려 세우고 긴 쪽 2000px JPG로 줄여서 보내요(외부 서비스·글자 읽기 없음).
    서버는 시트 주인 드라이브 「소통창구_주간생산계획」 폴더에 저장하고, 공개 링크 없이 입장한 휴대폰에만 사진 내용을 보내 줘요.
-   조합원은 「일정·소식」 맨 위와 홈에서 식사메뉴 바로 아래 「🍶 이번 주 주간생산계획」 카드로 보고, 지난 주도 골라 볼 수 있어요. */
+   조합원은 「일정·소식」 맨 위와 홈에서 식사메뉴 바로 아래 「📋 이번 주 주간생산계획」 카드로 보고, 지난 주도 골라 볼 수 있어요. */
 function prodListD(){return (D&&D.plans)||[]}
 function prodPick(){var l=prodListD(),t=TODAY;if(!l.length)return null;var cur=l.filter(function(m){return m.from<=t&&t<=m.to})[0];if(cur)return {m:cur,cur:1};
   var nx=l.filter(function(m){return m.from>t}).sort(function(a,b){return a.from<b.from?-1:1})[0];if(nx&&dnum(nx.from)-dnum(t)<=7)return {m:nx,next:1};return {m:null}}
 function prodOverlap(f,t,row){return ((AD.pl||[]).length?AD.pl:prodListD()).filter(function(m){return (m.state||'공개')==='공개'&&m.row!==row&&m.from<=t&&f<=m.to}).length}
 function prodCardH(where){var p=prodPick(),adm=ADM&&where==='cal';if(!p&&!adm)return '';var l=prodListD(),title,sub,k=p&&p.m?p.m.k:'';
   if(p&&p.cur){title='이번 주 주간생산계획';sub=mRange(p.m)}else if(p&&p.next){title='다음 주 주간생산계획';sub=mRange(p.m)}else{title='주간생산계획';sub=l.length?'이번 주 계획은 아직 안 올라왔어요':'아직 올라온 계획이 없어요'}
-  return '<div class="mealc prodc"><button type="button" class="mealb" data-prod="'+esc(k||(l.length?l[0].k:''))+'"'+(l.length?'':' disabled')+'><span class="mealic">🍶</span><span class="mealx"><span class="mealt">'+esc(title)+'</span><span class="meals">'+esc(sub)+'</span></span><span class="mealgo">'+(k?'보기':l.length?'지난 계획':'')+'</span></button>'+
+  return '<div class="mealc prodc"><button type="button" class="mealb" data-prod="'+esc(k||(l.length?l[0].k:''))+'"'+(l.length?'':' disabled')+'><span class="mealic">📋</span><span class="mealx"><span class="mealt">'+esc(title)+'</span><span class="meals">'+esc(sub)+'</span></span><span class="mealgo">'+(k?'보기':l.length?'지난 계획':'')+'</span></button>'+
    (adm?'<div class="mealadm admx">'+ak('plNew','+ 주간생산계획 올리기')+(l.length?ak('plTab','올린 계획 관리'):'')+'</div>':'')+'</div>'}
 function prodPlace(where){var v=$('#v-cal'),after=where==='cal'?(document.getElementById('meal_cal')||(v&&v.querySelector('.hello'))):(document.getElementById('meal_home')||$('#hKeep'));
   var host=$(where==='cal'?'#v-cal':'#v-home');if(!host)return;var id='prod_'+where,el=document.getElementById(id),h=prodCardH(where);
@@ -1914,7 +1959,7 @@ function plCard(m){var on=m.state==='공개',cur=on&&m.from<=TODAY&&TODAY<=m.to;
   return '<div class="acard'+(on?'':' hidx')+'"><div class="arow">'+(cur?chip('이번 주','ok'):on?chip(m.to<TODAY?'지난 계획':m.from>TODAY?'예정':'공개',''):chip('내림','new'))+'<span class="meta" style="margin-left:auto">'+esc(String(m.at||'').slice(0,10))+' 올림</span></div><div class="at">'+esc(mRange(m))+'</div><div class="meta">'+esc(m.size||'')+'</div>'+
    (on?'<div class="abar"><button type="button" class="ak" data-pl="view" data-k="'+esc(m.k)+'">'+I.shield+'<span>보기</span></button><button type="button" class="ak" data-pl="rep" data-i="'+m.row+'">'+I.shield+'<span>사진 바꾸기</span></button><button type="button" class="ak" data-pl="off" data-i="'+m.row+'">'+I.shield+'<span>내리기</span></button></div>':'')+'</div>'}
 function admProdDraw(){if(AD.plf)return plForm();var l=AD.pl||[];
-  aB('<p class="sub" style="margin-top:4px">주간생산계획표를 스캔하거나 사진으로 찍어 올리면, 조합원 「일정·소식」 맨 위와 홈의 식사메뉴 바로 아래에 「🍶 이번 주 주간생산계획」으로 보여요.</p><button type="button" class="ak wide" data-pl="new">'+I.shield+'<span>+ 주간생산계획 올리기</span></button>'+
+  aB('<p class="sub" style="margin-top:4px">주간생산계획표를 스캔하거나 사진으로 찍어 올리면, 조합원 「일정·소식」 맨 위와 홈의 식사메뉴 바로 아래에 「📋 이번 주 주간생산계획」으로 보여요.</p><button type="button" class="ak wide" data-pl="new">'+I.shield+'<span>+ 주간생산계획 올리기</span></button>'+
    '<h3 class="ah">올린 계획 '+l.length+'</h3>'+(l.length?l.map(plCard).join(''):'<p class="meta">아직 올린 계획이 없어요</p>')+'<p class="meta" style="margin-top:16px">최근 12개까지 조합원이 「지난 계획」으로 볼 수 있어요. 사진은 시트와 같은 드라이브 폴더 안 「소통창구_주간생산계획」에만 저장되고 공개 링크는 만들지 않아요. 글자 읽기는 하지 않아요.</p><div style="height:60px"></div>')}
 function plNew(row){var m=row?(AD.pl||[]).filter(function(x){return x.row===row})[0]:null,wk=mealWeek(TODAY);AD.plf={row:m?m.row:0,check:m?m.check:'',from:m?m.from:wk.from,to:m?m.to:wk.to,prep:null}}
 function plSync(){var f=AD.plf;if(!f)return;if($('#pl_from'))f.from=v$('pl_from');if($('#pl_to'))f.to=v$('pl_to')}
@@ -1990,7 +2035,8 @@ var _hoH=drawHome;drawHome=function(){_hoH();if(!D)return;var up=upcoming().slic
 var RM=function(){try{return !!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)}catch(e){return false}};
 var mRestart=function(el,cls){if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
 /* 3. 탭 바꾸기: 카드가 조금씩 늦게 올라와요 */
-var M_GO0=go;go=function(v){var prev=view,r=M_GO0.apply(this,arguments);if(v!==prev){var s=$('#v-'+view);if(s&&!RM()){var k=0;[].forEach.call(s.children,function(c){c.style.setProperty('--mi',Math.min(k,8));if(!c.hidden)k++});mRestart(s,'mRise');setTimeout(function(){s.classList.remove('mRise')},900)}}return r};
+/* v22d: 탭 전환은 들어오는 패널 전체에 한 번만 살짝 (opacity 0→1, 4px 위로, 0.16초). 카드별 차례 등장(stagger)은 없음. 나가는 화면은 효과 없음. 강제 reflow 없음 */
+var M_GO0=go;go=function(v){var prev=view,r=M_GO0.apply(this,arguments);if(v!==prev&&!RM()){var s=$('#v-'+view);if(s&&s.animate){if(s.m2fa)try{s.m2fa.cancel()}catch(e){}s.m2fa=s.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:160,easing:'ease-out'})}}return r};
 /* 13. 달력: 달이 넘어가는 방향대로 미끄러지고, 휴무 표시가 차례로 나타나요 */
 var M_DIR=0,M_MM=moveMonth;moveMonth=function(n){M_DIR=n>0?1:-1;return M_MM.apply(this,arguments)};
 var M_CAL=drawCal;drawCal=function(){var d=M_DIR;M_DIR=0;var r=M_CAL.apply(this,arguments),c=$('#cal');if(!c||RM())return r;
@@ -2070,6 +2116,88 @@ var M_ADM=admEnter;admEnter=function(){var was=document.documentElement.classLis
 new MutationObserver(function(ms){var ptr=0,ck=0;ms.forEach(function(m){[].forEach.call(m.addedNodes,function(n){if(n.nodeType!==1)return;if(n.id==='ptr')ptr=n;if(n.classList&&(n.classList.contains('mdl')||n.classList.contains('pop')))ck=1})});
   if(ptr&&!ptr.querySelector('.mSh'))ptr.innerHTML=M_PTRSH;if(ck)mChecks()}).observe(document.body,{childList:true});
 
+
+/* ===== v22 모션 시안 (움직임만 더해요. 동작·문구·저장은 그대로. 움직임 줄이기를 켠 휴대폰에서는 모두 꺼져요) ===== */
+(function(){
+function m2Later(el,cls,ms){setTimeout(function(){el&&el.classList.remove(cls)},ms)}
+/* 2. 닫힘 움직임: body에서 빠진 팝업·상세 화면·크게 보기의 모습만 복제해 잠깐 보여 주고 지워요 */
+var M2_GH={'mdl':'m2DlgOut','pop':'m2SheetOut','page':'m2PageOut','mealV':'m2ViewOut','prodV':'m2ViewOut'};
+function m2Ghost(n){
+  if(n.nodeType!==1||RM()||n.classList.contains('m2gh'))return;
+  var kind=null;for(var k in M2_GH)if(n.id===k||n.classList.contains(k)){kind=M2_GH[k]}
+  if(n.id==='page'&&!n.hidden)return; /* 상세 화면은 hidden으로 닫혀요. 아래 closePage에서 따로 다뤄요 */
+  if(!kind)return;
+  var g=n.cloneNode(true);g.classList.add('m2gh',kind);g.removeAttribute('id');g.setAttribute('aria-hidden','true');g.setAttribute('inert','');
+  [].forEach.call(g.querySelectorAll('[id]'),function(x){x.removeAttribute('id')});
+  [].forEach.call(g.querySelectorAll('input,textarea,select'),function(x,i){var o=n.querySelectorAll('input,textarea,select')[i];if(o){x.value=o.value}});
+  document.body.appendChild(g);setTimeout(function(){g.remove()},240)}
+new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.removedNodes,m2Ghost)})}).observe(document.body,{childList:true});
+/* 상세 화면은 지우지 않고 hidden으로 닫혀서, #pageBack이 처음 걸어 둔 closePage도 잡히도록 hidden 바뀜을 지켜봐요 */
+(function(){var pg=$('#page');if(!pg)return;var was=pg.hidden;
+ new MutationObserver(function(){var now=pg.hidden;if(now&&!was&&!RM()){var g=pg.cloneNode(true);g.removeAttribute('id');g.hidden=false;g.classList.add('m2gh','m2PageOut');g.setAttribute('aria-hidden','true');g.setAttribute('inert','');
+   [].forEach.call(g.querySelectorAll('[id]'),function(x){x.removeAttribute('id')});g.scrollTop=pg.scrollTop;document.body.appendChild(g);setTimeout(function(){g.remove()},240)}
+  was=now}).observe(pg,{attributes:true,attributeFilter:['hidden']})})();
+/* 3. 말하기 단계 넘기기 */
+var M2_STEP=null,M2_TALK=drawTalk;drawTalk=function(){var prev=M2_STEP;M2_STEP=T.step;var r=M2_TALK.apply(this,arguments);
+  if(prev!==null&&prev!==T.step&&T.step!==4&&!RM()){var f=$('#talk>.flow')||$('#talk .flow');if(f){var c=T.step>prev?'m2SlideR':'m2SlideL';f.classList.remove('m2SlideR','m2SlideL');mRestart(f,c);m2Later(f,c,400)}}
+  return r};
+/* 4. 안건 거르개·정렬을 누르면 목록이 차례로 */
+var M2_LIST=false;
+['#fState','#fCat','.sortbar'].forEach(function(sel){var e=$(sel);if(e)e.addEventListener('click',function(ev){if(ev.target.closest('button'))M2_LIST=true},true)});
+function m2Stagger(list){if(!list)return;var k=0;[].forEach.call(list.children,function(c){c.style.setProperty('--m2i',Math.min(k++,8))});mRestart(list,'m2List');m2Later(list,'m2List',900)}
+var M2_DI=drawIssues;drawIssues=function(){var r=M2_DI.apply(this,arguments);if(M2_LIST){M2_LIST=false;if(!RM()){m2Stagger($('#iList'));m2Stagger($('#mList'))}}return r};
+/* 5. 칩·고르기 버튼·탭 누름 */
+document.addEventListener('click',function(e){if(RM())return;var b=e.target.closest&&e.target.closest('.chips button,.pills button,.sortbar span button,.admTabs button');if(!b)return;
+  mRestart(b,'m2Tap');m2Later(b,'m2Tap',320)},true);
+/* 5b. 아이콘 누름 (v22c): 누른 아이콘 안쪽만 뜻에 맞게 한 번 움직여요 (0.45~0.55초). 탭 전환은 바로 바뀌는 그대로 */
+(function(){
+var SVGNS='http://www.w3.org/2000/svg';
+function anim(el,frames,dur,opt){if(!el||!el.animate)return null;if(el.m2ia)try{el.m2ia.cancel()}catch(e){}var o={duration:dur,easing:'ease-out'};if(opt)for(var k in opt)o[k]=opt[k];el.m2ia=el.animate(frames,o);return el.m2ia}
+function svgEl(tag,attrs){var e=document.createElementNS(SVGNS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);return e}
+function temp(svg,el,a){svg.appendChild(el);var done=function(){if(el.parentNode)el.remove()};if(a){a.addEventListener('finish',done);a.addEventListener('cancel',done)}setTimeout(done,900)}
+var M2_ICON={
+ home:function(g){anim(g,[{transform:'scale(1)'},{transform:'scale(.84)',offset:.35},{transform:'scale(1.04)',offset:.7},{transform:'scale(1)'}],480)},
+ issues:function(g){[].forEach.call(g.querySelectorAll('rect'),function(r,i){anim(r,[{transform:'translateY(0)'},{transform:'translateY(-2.2px)',offset:.4},{transform:'translateY(0)'}],460,{delay:i*45})})},
+ talk:function(g){anim(g,[{transform:'translateY(0) scale(1)'},{transform:'translateY(-3px) scale(1.06)',offset:.4},{transform:'translateY(0) scale(.98)',offset:.75},{transform:'translateY(0) scale(1)'}],500)},
+ cal:function(g){var p=svgEl('path',{'class':'icCalP',d:'M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z',fill:'currentColor',opacity:'.35','pointer-events':'none'});
+  var a=anim(p,[{transform:'scaleY(1)'},{transform:'scaleY(0)',offset:.5},{transform:'scaleY(1)'}],550);temp(g,p,a)},
+ adm:function(g){var cid='m2clip'+Math.random().toString(36).slice(2,8);var cp=svgEl('clipPath',{id:cid});cp.appendChild(svgEl('path',{d:'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z'}));
+  var r=svgEl('rect',{'class':'icShine',x:'-7',y:'-2',width:'4',height:'28',fill:'#fff',opacity:'.75','clip-path':'url(#'+cid+')','pointer-events':'none'});
+  var grp=svgEl('g',{});grp.appendChild(cp);grp.appendChild(r);
+  var a=anim(r,[{transform:'translateX(0) skewX(-18deg)'},{transform:'translateX(34px) skewX(-18deg)'}],550);temp(g,grp,a)},
+ lock:function(g){var sh=g.querySelector('.lkS')||g;anim(sh,[{transform:'translateY(-3.5px)'},{transform:'translateY(.6px)',offset:.7},{transform:'translateY(0)'}],500);anim(g,[{transform:'scale(1)'},{transform:'scale(1)',offset:.65},{transform:'scale(1.06)',offset:.8},{transform:'scale(1)'}],520)},
+ bell:function(g){anim(g,[{transform:'rotate(0)'},{transform:'rotate(14deg)',offset:.2},{transform:'rotate(-12deg)',offset:.4},{transform:'rotate(8deg)',offset:.6},{transform:'rotate(-4deg)',offset:.8},{transform:'rotate(0)'}],550)},
+ refresh:function(g){anim(g,[{transform:'rotate(0)'},{transform:'rotate(360deg)'}],550)}
+};
+window.M2_ICON=M2_ICON;
+document.addEventListener('click',function(e){if(RM()||!e.target.closest)return;var t=e.target;
+ var tb=t.closest('nav.tab button');if(tb){var k=tb.dataset.go;if(M2_ICON[k])M2_ICON[k](tb.querySelector('svg'));return}
+ var op=t.closest('.opt[data-kind="고충"]');if(op){var lg=op.querySelector('.ic svg');if(lg){var rc=lg.getBoundingClientRect(),w=lg.closest('.ic'),cs=getComputedStyle(w||lg);var o=lg.cloneNode(true);o.setAttribute('aria-hidden','true');o.style.cssText='position:fixed;left:'+rc.left+'px;top:'+rc.top+'px;width:'+rc.width+'px;height:'+rc.height+'px;margin:0;pointer-events:none;z-index:70;color:'+cs.color;document.body.appendChild(o);M2_ICON.lock(o);setTimeout(function(){o.remove()},620)}return}
+ var pb=t.closest('#pushHome');if(pb){var sp=pb.querySelector('.icB');if(!sp){var tx=[...pb.childNodes].find(n=>n.nodeType===3&&n.nodeValue.indexOf('🔔')>=0);if(tx&&tx.nodeType===3){var m=/^(\S+)\s*/.exec(tx.nodeValue);if(m){sp=document.createElement('span');sp.className='icB';sp.style.display='inline-block';sp.textContent=m[1];tx.nodeValue=tx.nodeValue.slice(m[0].length);pb.insertBefore(sp,tx);pb.insertBefore(document.createTextNode(' '),sp)}}}if(sp)M2_ICON.bell(sp);return}
+ var rb=t.closest('#rfBtn');if(rb&&!rb.classList.contains('spin')){M2_ICON.refresh(rb.querySelector('svg'));return}
+},true);
+})();
+/* 6. 토스트 나타나기·사라지기 */
+var M2_TOAST=toast;toast=function(m){var r=M2_TOAST.apply(this,arguments),t=$('#toast');
+  if(t&&!RM()&&t.classList.contains('show')){t.classList.remove('m2TOut');mRestart(t,'m2TIn');clearTimeout(toast.m2h);
+    toast.m2h=setTimeout(function(){if(t.classList.contains('show'))return;t.classList.remove('m2TIn');t.classList.add('m2TOut');setTimeout(function(){t.classList.remove('m2TOut')},240)},2400)}
+  return r};
+/* 7. 댓글 남기기: 새 댓글 표시 */
+var M2_CM=null;
+function m2CmKeys(){return [].map.call(document.querySelectorAll('#pageBody .cm .body'),function(b){return b.textContent})}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#cmGo');if(b&&!b.disabled)M2_CM={id:openId,keys:m2CmKeys(),at:Date.now()}},true);
+var M2_RP=refreshPage;refreshPage=function(){var r=M2_RP.apply(this,arguments);
+  if(M2_CM&&M2_CM.id===openId&&Date.now()-M2_CM.at<20000){var before=M2_CM.keys,found=null;
+    [].forEach.call(document.querySelectorAll('#pageBody .cm'),function(c){var b=c.querySelector('.body');if(b&&before.indexOf(b.textContent)<0)found=c});
+    if(found){M2_CM=null;if(!RM()){mRestart(found,'m2CmNew');m2Later(found,'m2CmNew',1000)}}}
+  else if(M2_CM&&M2_CM.id!==openId)M2_CM=null;
+  return r};
+/* 8. 달력에서 날짜 고르기 */
+var M2_DAY=false,cal0=$('#cal');if(cal0)cal0.addEventListener('click',function(e){if(e.target.closest('[data-day]'))M2_DAY=true},true);
+var M2_CAL=drawCal;drawCal=function(){var r=M2_CAL.apply(this,arguments);if(M2_DAY){M2_DAY=false;var d=$('#calDay');if(d&&!RM()){mRestart(d,'m2Day');m2Later(d,'m2Day',400)}}return r};
+/* 9. 주간생산계획 크게 보기 열림 */
+var M2_PROD=prodOpen;prodOpen=function(){var had=!!$('#prodV'),r=M2_PROD.apply(this,arguments),w=$('#prodV');if(w&&!had&&!RM()){mRestart(w,'m2ViewIn');m2Later(w,'m2ViewIn',400)}return r};
+})();
 start();
 /* PHOTO-PLAN-BEGIN: 사진에서 읽은 글 → 일정 초안 (휴대폰 안에서만 · 바깥 호출 없음)
    주간생산계획 표(날짜 · 라인 · 주간/야간 · 작업시간 · 제품코드 · 제품명 …)면 날짜×라인마다 일정 하나, 아니면 기존 붙여넣기 규칙(pasteParse)을 써요. */
