@@ -128,7 +128,9 @@ var NOTICE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'imag
 // ==============================================================
 //  앱 열기 (예전 링크)
 // ==============================================================
-function doGet() {
+function doGet(e) {
+  // v28: 알림 종류만 알려 주는 공개 창구 (내용·시각·개인정보 없음). 휴대폰 서비스 워커가 알림을 띄우기 직전에 물어봐요
+  if (e && e.parameter && str_(e.parameter.fn) === 'pushKind') return ContentService.createTextOutput(JSON.stringify(pushKind())).setMimeType(ContentService.MimeType.JSON);
   // 「설정」 B6에 새 앱 주소(설치형)가 있으면 그쪽으로 안내합니다. 비어 있으면 예전처럼 여기서 앱이 열립니다.
   var s = SpreadsheetApp.getActive().getSheetByName(TAB.SETTINGS), next = s ? str_(s.getRange(CELL.NEXT_URL).getValue()) : '';
   if (/^https:\/\/[^\s"'<>]+$/.test(next)) {
@@ -167,9 +169,10 @@ function doPost(e) {
       likeIssue: likeIssue, addComment: addComment, reportComment: reportComment, ping: ping,
       saveBackup: saveBackup, loadBackup: loadBackup, getMeta: getMeta, clearTest: clearTest,
       adminLogin: adminLogin, admin: admin, adminSetup: adminSetup,
-      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe, mealImg: mealImg, prodImg: prodImg };
+      seatCheck: seatCheck, pushKey: pushKey, pushSub: pushSub, pushUnsub: pushUnsub, pushProbe: pushProbe, mealImg: mealImg, prodImg: prodImg, pushKind: pushKind };
     if (!Object.prototype.hasOwnProperty.call(fns, req.fn)) throw new Error('알 수 없는 요청입니다');
     var args = Array.isArray(req.args) ? req.args.slice(0, 5) : [];
+    if (req.fn === 'pushKind') return ContentService.createTextOutput(JSON.stringify(pushKind())).setMimeType(ContentService.MimeType.JSON);   // v28: { kind } 만
     out = { ok: true, data: fns[req.fn].apply(null, args) };
     // 테스트 모드에서 한 일은 조합원 화면 새로고침 신호(bump_)도, 알림(pushCheck_)도 보내지 않아요
     if (!_TM && !(req.fn === 'admin' && TM_ACTS[String(args[1])]) && (WRITES[req.fn] || (req.fn === 'admin' && ADM_READS.indexOf(String(args[1])) < 0))) bump_();
@@ -2692,7 +2695,7 @@ function seatCheck(key) { gate_(key); return true; }
 // - VAPID 서명 열쇠는 처음 필요할 때 이 서버가 스스로 만들어 스크립트 속성에만 둡니다 (저장소·시트에 없음).
 // - 대의원이 앱에서 소식이나 안건을 새로 공개하면(시트에서 직접 공개로 바꿔도 다음 요청 때) 한 번 보냅니다.
 var PUSH = { perDay: 30, sub: 'https://talkbox-app.github.io/talkbox/', ttl: 86400 };
-var PUSH_ACTS = { rowSave: 1, noticeAdd: 1, issueSave: 1, issueShow: 1, grievToIssue: 1 };
+var PUSH_ACTS = { rowSave: 1, noticeAdd: 1, issueSave: 1, issueShow: 1, grievToIssue: 1, mealUpload: 1, prodUpload: 1 };   // v28: 식사메뉴·주간생산계획도 알림
 var PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.services\.mozilla\.com|[a-z0-9.-]*\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com|android\.googleapis\.com)\/[A-Za-z0-9_\-:\/.%=+~]+$/;
 function pushOk_(ep) { return ep.length <= 900 && PUSH_HOST.test(ep); }
 function pushAud_(ep) { return /^(https:\/\/[^\/]+)/.exec(ep)[1]; }
@@ -2731,22 +2734,55 @@ function pushSubs_(onlyTest) {
   return out;
 }
 function pushCount_() { return pushSubs_(false).filter(function (o) { return !o.t; }).length; }
-// 지금 공개된 소식 수와 공개 안건 번호 (테스트 줄 제외)
+// 지금 공개된 소식 수와 공개 안건 번호 (테스트 줄 제외). v28: 공개 일정·식사메뉴·주간생산계획 수도 함께 (종류 구분용)
 function pushNow_() {
   var n = rowsPad_(TAB.NEWS, 6).filter(function (r) { return str_(r[2]) && !pending_(r[5]); }).length;
   var i = rowsT_(TAB.ISSUE, 8, false).filter(function (r) { return str_(r[0]) && str_(r[3]) && str_(r[5]) === '공개'; }).map(function (r) { return str_(r[0]).toUpperCase(); });
-  return { n: n, i: i.slice(-400) };
+  var out = { n: n, i: i.slice(-400) };
+  try {   // 탭이 아직 없어도 소식·안건 알림은 그대로
+    var ss = SpreadsheetApp.getActive(), es = ss.getSheetByName(TAB.EVENT);
+    out.e = es && es.getLastRow() >= 2 ? es.getRange(2, 1, es.getLastRow() - 1, 6).getValues().filter(function (r) { return str_(r[0]) && !pending_(r[5]); }).length : 0;
+    out.m = mealRows_().filter(function (x) { return x.state === MEAL.on; }).length;
+    out.p = prodRows_().filter(function (x) { return x.state === PROD.on; }).length;
+  } catch (e) {}
+  return out;
+}
+// v28: 알림 종류 코드 (내용·시각은 저장하지 않음)
+var PUSH_KINDS = ['news', 'issue', 'prod', 'meal', 'event'];
+function pushKind() {
+  var k = '';
+  try { k = str_(PropertiesService.getScriptProperties().getProperty('pushLastKind')); } catch (e) {}
+  return { kind: PUSH_KINDS.indexOf(k) >= 0 ? k : '' };
 }
 function pushCheck_() {
   var p = PropertiesService.getScriptProperties(), now = pushNow_(), raw = p.getProperty('pushSeen');
   if (raw === JSON.stringify(now)) return null;
-  var fresh = withLock_(function () {
+  var kind = withLock_(function () {
     var old = null; try { old = JSON.parse(p.getProperty('pushSeen') || 'null'); } catch (e) {}
     p.setProperty('pushSeen', JSON.stringify(now));
-    if (!old || !Array.isArray(old.i)) return false;   // 처음에는 기준만 잡음
-    return now.n > old.n || now.i.some(function (x) { return old.i.indexOf(x) < 0; });
+    if (!old || !Array.isArray(old.i)) return '';   // 처음에는 기준만 잡음
+    var k = [];
+    if (now.n > old.n) k.push('news');
+    if (now.i.some(function (x) { return old.i.indexOf(x) < 0; })) k.push('issue');
+    // v28 전에 저장된 기준에는 e·m·p가 없어요. 그때는 기준만 새로 잡고 알리지 않아요 (배포 직후 엉뚱한 알림 방지)
+    if (old.e != null && now.e > old.e) k.push('event');
+    if (old.m != null && now.m > old.m) k.push('meal');
+    if (old.p != null && now.p > old.p) k.push('prod');
+    if (!k.length) return '';
+    // 한 번에 여러 종류가 공개되면(예: 사진 읽기로 소식+일정) 앞 순서 하나만: 소식 > 안건 > 생산계획 > 메뉴 > 일정
+    return ['news', 'issue', 'prod', 'meal', 'event'].filter(function (x) { return k.indexOf(x) >= 0; })[0];
   });
-  return fresh ? pushSend_(false) : null;
+  if (!kind) return null;
+  // v28: 일정 여러 개를 하나씩 잇달아 올릴 때(붙여넣기·사진 일정)는 90초 안에 한 번만 알려요. 캐시에만 잠깐 두고 시각은 저장하지 않아요
+  try {
+    var c = CacheService.getScriptCache();
+    if (kind === 'event') {
+      if (c.get('pushEvHold')) { p.setProperty('pushLastKind', 'event'); return null; }
+      c.put('pushEvHold', '1', 90);
+    } else c.remove('pushEvHold');
+  } catch (e) {}
+  p.setProperty('pushLastKind', kind);   // 종류 코드 한 단어만
+  return pushSend_(false);
 }
 function pushSend_(onlyTest) {
   var p = PropertiesService.getScriptProperties(), subs = pushSubs_(onlyTest);
