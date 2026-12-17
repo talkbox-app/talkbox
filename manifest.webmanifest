@@ -1,7 +1,7 @@
 {
-  "name": "충주2공장 8선거구 소통창구",
-  "short_name": "8선거구 소통창구",
-  "description": "충주2공장 8선거구 소통창구",
+  "name": "소통창구",
+  "short_name": "소통창구",
+  "description": "소통창구",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

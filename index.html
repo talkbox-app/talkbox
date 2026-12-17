@@ -832,7 +832,7 @@ var INFO={anon:['이름은 어디에도 남지 않아요','이름, 사번, 연�
   meet:['대의원대회 기록','대회 안건은 카톡 단톡방 투표로 선거구 의견을 먼저 받아요. 카톡 결과와 과반 의견, 그리고 대의원이 대회에서 실제로 어떻게 투표했는지 여기 남겨요. 과반과 다르게 투표했다면 이유도 함께 적어요.'],
   report:['숫자로 보는 소통창구','지난달 들어온 고충·바라는 점 건수(3건 미만이면 숫자를 숨겨요), 지난달까지 받은 글 중 답변한 수, 이번 달 반영된 안건 수예요. 선거구가 작아서 새 글이 들어온 날이 숫자로 드러나지 않게 지난달 기준으로만 보여 줘요.'],
   seat:['내 자리 코드','선거구 인원수만큼만 들어올 수 있게 휴대폰마다 무작위 코드를 하나씩 줘요. 브라우저 기록을 지우거나 카톡이 아닌 다른 앱으로 열었을 때 이 코드를 넣으면 원래 자리로 들어와요. 대의원은 누구의 코드인지 모르고, 보낸 글과도 연결되지 않아요. 오래(기본 90일) 안 쓴 자리는 새로 오는 사람에게 넘어갈 수 있어요. 브라우저 기록을 지우면 이 코드도 휴대폰에서 사라지니 꼭 이미지로 저장해 두세요.'],
-  comment:['익명 댓글','댓글과 답글은 이름 없이 남아요. 같은 안건 안에서 익명 1, 익명 2처럼 순서로만 구분해요. 실명이나 특정인을 짐작하게 하는 비난은 대의원이 숨기고, 신고가 3번 쌓이면 자동으로 숨겨져요.']};
+  comment:['익명 댓글','댓글과 답글은 이름 없이 남아요. 누가 썼는지는 아무에게도 보이지 않고, 댓글마다 번호 없이 모두 「익명」으로만 보여요. 실명이나 특정인을 짐작하게 하는 비난은 대의원이 숨기고, 신고가 3번 쌓이면 자동으로 숨겨져요.']};
 function info(k){return '<button class="info" data-info="'+k+'" aria-label="설명 보기">i</button>'}
 document.addEventListener('click',function(e){var b=e.target.closest('[data-info]');if(!b)return;e.stopPropagation();e.preventDefault();var x=INFO[b.dataset.info];
   var o=document.createElement('div');o.className='pop';o.innerHTML='<div role="dialog" aria-modal="true"><b>'+esc(x[0])+'</b><p>'+esc(x[1])+'</p><button class="btn"><span aria-hidden="true" style="margin-right:6px">✓</span>확인</button></div>';
@@ -929,13 +929,13 @@ function meetTl(m){return [['카톡 의견 받기',m.poll||'카톡 단톡방',tr
 function openMeet(id){var m=D.meets.filter(function(x){return x.id===id})[0];if(!m)return;var is=m.issueId&&issueById(m.issueId);
   openPage('','<div class="hello"><p class="meta">'+md(m.date)+' 대의원대회</p><h1 class="h1" style="margin-top:6px">'+esc(m.title)+'</h1>'+(m.desc?'<p class="sub body">'+esc(m.desc)+'</p>':'')+'</div>'+
   '<div class="band"></div><ol class="tl">'+meetTl(m)+'</ol>'+verdict(m)+(is?'<div class="band"></div><div class="sect"><h2>관련 안건</h2></div><div class="list">'+issueRow(is)+'</div>':''))}
-function commentsHtml(i){var cs=i.comments,ids={},no={},k=0;cs.forEach(function(m){ids[m.id]=1});cs.forEach(function(m){if(!m.by&&!m.hid)no[m.id]=++k});
+function commentsHtml(i){var cs=i.comments,ids={};cs.forEach(function(m){ids[m.id]=1});/* v32: 댓글·답글 쓴 사람은 번호 없이 모두 「익명」 (대의원은 그대로 「대의원」) */
   var top=cs.filter(function(m){return !m.parent||!ids[m.parent]});if(!top.length)return '<p class="empty" style="padding-top:8px">첫 의견을 남겨 주세요.</p>';
-  var one=function(m,re){var who=m.by?'<b class="byadm">대의원</b>':no[m.id]?'익명 '+no[m.id]:'익명',mid=esc(m.id);
-    var acts=(re?'':'<button data-reply="'+mid+'">답글</button>')+(ADM||m.by?'':'<button data-report="'+mid+'">신고</button>');
+  var one=function(m,re){var admC=!!m.by&&!/^익명\s*\d+$/.test(String(m.by).trim()),who=admC?'<b class="byadm">대의원</b>':'익명',mid=esc(m.id);
+    var acts=(re?'':'<button data-reply="'+mid+'">답글</button>')+(ADM||admC?'':'<button data-report="'+mid+'">신고</button>');
     var adm=ADM?'<div class="abar">'+(m.hid?hidTag('숨김 · 조합원에게 안 보임'+(m.rep?' · 신고 '+m.rep:'')):m.rep?hidTag('신고 '+m.rep):'')+ak(m.hid?'cShow':'cHide',m.hid?'다시 보이기':'숨기기',did(m.id))+ak('cDel','지우기',did(m.id))+(m.by?'':ak('cBlock','쓴 자리 차단',did(m.id)))+'</div>':'';
     return '<div class="cm'+(re?' re':'')+(ADM&&m.hid?' hidx':'')+'"><div class="h"><span class="meta">'+who+' · '+esc(ago(m.date))+'</span><span class="acts">'+acts+'</span></div><div class="body" style="margin-top:4px">'+esc(m.body)+'</div>'+adm+
-     (re?'':'<div class="reBox" id="re-'+mid+'" hidden><textarea class="in" maxlength="500" placeholder="'+(ADM?'대의원 이름으로 답글':(m.by?'대의원':'익명 '+no[m.id])+'에게 답글')+'"></textarea><button class="'+(ADM?'ak wide':'btn gray')+'" data-resend="'+mid+'" style="margin-top:8px;min-height:44px;font-size:15px">'+(ADM?I.shield+'<span>대의원 이름으로 답글</span>':'답글 남기기')+'</button></div>')+'</div>'};
+     (re?'':'<div class="reBox" id="re-'+mid+'" hidden><textarea class="in" maxlength="500" placeholder="'+(ADM?'대의원 이름으로 답글':(admC?'대의원':'익명')+'에게 답글')+'"></textarea><button class="'+(ADM?'ak wide':'btn gray')+'" data-resend="'+mid+'" style="margin-top:8px;min-height:44px;font-size:15px">'+(ADM?I.shield+'<span>대의원 이름으로 답글</span>':'답글 남기기')+'</button></div>')+'</div>'};
   return top.map(function(m){return one(m,false)+cs.filter(function(x){return x.parent===m.id}).map(function(x){return one(x,true)}).join('')}).join('')}
 function issueHtml(i){var me=liked.indexOf(i.id)>=0,c=cls(i.stage);
   var tl=[{d:i.date,t:'등록',n:i.src==='고충에서'?'받은 고충을 대의원이 정리해 공개':i.src==='대의원'?'대의원이 올림':'조합원 제안',c:''}]
