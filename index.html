@@ -1817,7 +1817,7 @@ function mRange(m){return m.from===m.to?korD(m.from,1):korD(m.from,1)+' ~ '+korD
 function mealPick(){var l=(D&&D.meals)||[],t=TODAY;if(!l.length)return null;var cur=l.filter(function(m){return m.from<=t&&t<=m.to})[0];if(cur)return {m:cur,cur:1};
   var nx=l.filter(function(m){return m.from>t}).sort(function(a,b){return a.from<b.from?-1:1})[0];if(nx&&dnum(nx.from)-dnum(t)<=7)return {m:nx,next:1};return {m:null}}
 function mealOverlap(f,t,row){return ((AD.ml||[]).length?AD.ml:((D&&D.meals)||[])).filter(function(m){return (m.state||'공개')==='공개'&&m.row!==row&&m.from<=t&&f<=m.to}).length}
-function mealCardH(where){var p=mealPick(),adm=ADM&&where==='cal';if(!p&&!adm)return '';var l=(D&&D.meals)||[],title,sub,k=p&&p.m?p.m.k:'';
+function mealCardH(where){var p=mealPick(),adm=ADM&&where==='cal';/* v23: 올라온 게 없어도 조합원에게 빈 상태 카드 표시 */var l=(D&&D.meals)||[],title,sub,k=p&&p.m?p.m.k:'';
   if(p&&p.cur){title='🍱 이번 주 식사메뉴';sub=mRange(p.m)}else if(p&&p.next){title='🍱 다음 식사메뉴';sub=mRange(p.m)}else{title='🍱 식사메뉴';sub=l.length?'이번 주 메뉴는 아직 안 올라왔어요':'아직 올라온 메뉴가 없어요'}
   return '<div class="mealc"><button type="button" class="mealb" data-meal="'+esc(k||(l.length?l[0].k:''))+'"'+(l.length?'':' disabled')+'><span class="mealic">🍱</span><span class="mealx"><span class="mealt">'+esc(title.replace('🍱 ',''))+'</span><span class="meals">'+esc(sub)+'</span></span><span class="mealgo">'+(k?'보기':l.length?'지난 메뉴':'')+'</span></button>'+
    (adm?'<div class="mealadm admx">'+ak('mlNew','+ 식사메뉴 올리기')+(l.length?ak('mlTab','올린 메뉴 관리'):'')+'</div>':'')+'</div>'}
@@ -1909,7 +1909,7 @@ function prodListD(){return (D&&D.plans)||[]}
 function prodPick(){var l=prodListD(),t=TODAY;if(!l.length)return null;var cur=l.filter(function(m){return m.from<=t&&t<=m.to})[0];if(cur)return {m:cur,cur:1};
   var nx=l.filter(function(m){return m.from>t}).sort(function(a,b){return a.from<b.from?-1:1})[0];if(nx&&dnum(nx.from)-dnum(t)<=7)return {m:nx,next:1};return {m:null}}
 function prodOverlap(f,t,row){return ((AD.pl||[]).length?AD.pl:prodListD()).filter(function(m){return (m.state||'공개')==='공개'&&m.row!==row&&m.from<=t&&f<=m.to}).length}
-function prodCardH(where){var p=prodPick(),adm=ADM&&where==='cal';if(!p&&!adm)return '';var l=prodListD(),title,sub,k=p&&p.m?p.m.k:'';
+function prodCardH(where){var p=prodPick(),adm=ADM&&where==='cal';/* v23: 올라온 게 없어도 조합원에게 빈 상태 카드 표시 */var l=prodListD(),title,sub,k=p&&p.m?p.m.k:'';
   if(p&&p.cur){title='이번 주 주간생산계획';sub=mRange(p.m)}else if(p&&p.next){title='다음 주 주간생산계획';sub=mRange(p.m)}else{title='주간생산계획';sub=l.length?'이번 주 계획은 아직 안 올라왔어요':'아직 올라온 계획이 없어요'}
   return '<div class="mealc prodc"><button type="button" class="mealb" data-prod="'+esc(k||(l.length?l[0].k:''))+'"'+(l.length?'':' disabled')+'><span class="mealic">📋</span><span class="mealx"><span class="mealt">'+esc(title)+'</span><span class="meals">'+esc(sub)+'</span></span><span class="mealgo">'+(k?'보기':l.length?'지난 계획':'')+'</span></button>'+
    (adm?'<div class="mealadm admx">'+ak('plNew','+ 주간생산계획 올리기')+(l.length?ak('plTab','올린 계획 관리'):'')+'</div>':'')+'</div>'}
