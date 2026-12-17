@@ -1644,8 +1644,12 @@ function pasteParse(text,today){
 var PS={txt:'',items:null};
 
 /* v24 AI 정리 상태 띠: AI가 정리했는지, 기본 규칙으로 찾았는지 솔직하게 */
-var AI_FB={no_key:'AI 키가 아직 설정되지 않아 기본 규칙으로 찾았어요. 시트 「설정」 B8에 무료 Gemini 키를 넣으면 AI가 문맥까지 정리해요.',quota:'AI 무료 사용량이 잠시 찼어요. 이번엔 기본 규칙으로 찾았어요.',error:'AI가 지금 답하지 않아 기본 규칙으로 찾았어요.',none:'AI가 일정을 찾지 못해 기본 규칙으로 찾았어요.'};
-function aiWhy(r){var k=r&&r.mode==='fallback'?(AI_FB[r.reason]?r.reason:'error'):'none';return {ok:0,k:k,msg:AI_FB[k]}}
+var AI_S={no_key:'AI 키가 아직 없어요',key:'AI 키가 맞지 않거나 막혔어요',quota:'AI 무료 사용량이 잠시 찼어요',model:'지금 쓸 수 있는 AI 모델을 찾지 못했어요',busy:'AI 서버가 잠시 바빠요',net:'AI 서버에 연결하지 못했어요',error:'AI가 이번 요청을 받지 않았어요',none:'AI가 일정을 찾지 못했어요'};
+var AI_FB={no_key:'AI 키가 아직 설정되지 않아 기본 규칙으로 찾았어요. 시트 「설정」 B8에 무료 Gemini 키를 넣으면 AI가 문맥까지 정리해요.',key:'AI 키가 맞지 않거나 막혀서 기본 규칙으로 찾았어요. 시트 「설정」의 Gemini 키를 확인해 주세요.',quota:'AI 무료 사용량이 잠시 찼어요. 이번엔 기본 규칙으로 찾았어요.',model:'지금 쓸 수 있는 AI 모델을 찾지 못해 기본 규칙으로 찾았어요.',busy:'AI 서버가 잠시 바빠서 기본 규칙으로 찾았어요. 조금 뒤 다시 해 보세요.',net:'AI 서버에 연결하지 못해 기본 규칙으로 찾았어요.',error:'AI가 이번 요청을 받지 않아 기본 규칙으로 찾았어요.',none:'AI가 일정을 찾지 못해 기본 규칙으로 찾았어요.'};
+function aiWhy(r){var k=r&&r.mode==='fallback'?(AI_FB[r.reason]?r.reason:'error'):'none';return {ok:0,k:k,s:AI_S[k],msg:AI_FB[k]}}
+/* 사진은 AI가 못 하면 기본 글자 읽기로 한 번 더 해요. 둘 다 안 되면 안내를 한 상자에만 보여요 */
+function aiWhyPh(r){var a=aiWhy(r);a.msg=a.s+'. 기본 글자 읽기로 찾았어요. 날짜와 내용을 한 번 더 봐 주세요.';return a}
+function phAiPre(){var a=PH.ai;PH.ai=null;return a&&!a.ok?a.s+'. ':''}
 function aiBadge(s){if(!s)return '';return s.ok?'<p class="aibadge ok" role="status">✨ AI가 문맥에 맞게 정리했어요 · 올리기 전에 고칠 수 있어요</p>':'<p class="aibadge fb" role="status" data-k="'+esc(s.k||'')+'">ℹ️ '+esc(s.msg||'')+'</p>'}
 function psNoteAll(x){return [psNote(x),String(x.note||'').replace(/\s*\n\s*/g,' ').trim()].filter(Boolean).join(' · ').slice(0,300)}
 var PS_SEQ=0;
@@ -1653,7 +1657,7 @@ function psLocal(note){var r=pasteParse(PS.txt,TODAY);if(!r.length){PS.ai=null;p
 function psAi(){var seq=++PS_SEQ;PS.busy=true;PS.ai=null;psDraw();
   return admApi0('aiParseEvents',{text:PS.txt},true).then(function(r){if(seq!==PS_SEQ||!PS.busy)return;PS.busy=false;
     if(r&&r.mode==='ai'&&r.items&&r.items.length){PS.items=r.items.slice(0,30).map(function(x){return {title:String(x.title||''),kind:String(x.kind||''),date:String(x.date||''),end:String(x.end||''),time:String(x.time||''),place:String(x.place||''),note:String(x.note||''),warn:String(x.warn||'')}});PS.ai={ok:1};return psDraw()}
-    psLocal(aiWhy(r))},function(e){if(seq!==PS_SEQ||!PS.busy)return;PS.busy=false;var m=e&&e.message||'';if(m==='ADM_NEED'){psDraw();return admErr(e)}psLocal(aiWhy({mode:'fallback',reason:'error'}))})}
+    psLocal(aiWhy(r))},function(e){if(seq!==PS_SEQ||!PS.busy)return;PS.busy=false;var m=e&&e.message||'';if(m==='ADM_NEED'){psDraw();return admErr(e)}psLocal(aiWhy({mode:'fallback',reason:'net'}))})}
 function psBtn(){return '<button type="button" class="ak admx" data-psgo="1">'+I.shield+'<span>글 붙여넣고 일정 만들기</span></button>'}
 function psNote(x){return [x.time?'시간 '+x.time:'',x.place?'장소 '+x.place:''].filter(Boolean).join(' · ')}
 function psSync(){(PS.items||[]).forEach(function(x,i){if(!document.getElementById('ps_t'+i))return;x.title=v$('ps_t'+i);x.date=v$('ps_d'+i);x.end=v$('ps_e'+i);x.time=v$('ps_h'+i);x.place=v$('ps_p'+i);if(document.getElementById('ps_n'+i))x.note=v$('ps_n'+i);if(document.getElementById('ps_k'+i))x.kind=v$('ps_k'+i)})}
@@ -2301,7 +2305,7 @@ function phDrawIn(){
     (PH.url?'<img class="phthumb" src="'+PH.url+'" alt="고른 사진">':'')+
     '<label class="btn phpick" style="margin-top:16px;cursor:pointer">📷 '+(PH.url?'다른 사진 고르기·찍기':'사진 고르기·찍기')+'<input type="file" id="phsIn" accept="image/*" style="display:none"'+(PH.busy?' disabled':'')+'></label>'+
     '<p class="meta" id="phsMsg" role="status" style="margin-top:10px;min-height:22px">'+(PH.busy?(PH.ai&&!PH.ai.ok?'기본 글자 읽기로 다시 읽는 중… (조금 걸려요)':'AI가 사진을 보고 문맥을 정리하는 중… (잠시만 기다려 주세요)'):'')+'</p>'+
-    (PH.ai&&!PH.ai.ok&&!PH.busy?aiBadge(PH.ai):'')+(PH.err?'<div class="phfall" role="alert"><p>'+esc(PH.err)+'</p><button type="button" class="btn gray" data-psgo="1" style="margin-top:8px">글 붙여넣고 일정 만들기</button></div>':'')+
+    (PH.ai&&!PH.ai.ok&&!PH.busy&&!PH.err?aiBadge(PH.ai):'')+(PH.err?'<div class="phfall" role="alert"><p>'+esc(PH.err)+'</p><button type="button" class="btn gray" data-psgo="1" style="margin-top:8px">글 붙여넣고 일정 만들기</button></div>':'')+
     (PH.text&&!PH.busy?'<div style="margin-top:12px">'+fld('읽은 글 (고칠 수 있어요)','phsTxt',PH.text,{area:1,h:160,max:12000})+'<button class="btn gray" data-act="phRe" style="margin-top:8px">고친 글로 다시 찾기</button></div>':'')+
     '<p class="meta" style="margin-top:14px">글자가 또렷하게 나온 사진일수록 잘 읽어요. 주간생산계획 표는 라인을 골라 그 라인만 일정으로 만들 수 있어요.</p><div style="height:60px"></div>')}
   var it=PH.items,titles=[];it.forEach(function(x){if(titles.indexOf(x.title)<0)titles.push(x.title)});
@@ -2335,17 +2339,17 @@ function phUseAi(r){var plan=!!r.plan,ls=[];
   var lines=(r.lines||[]).filter(function(L){return ls.indexOf(L)>=0}).concat(ls.filter(function(L){return (r.lines||[]).indexOf(L)<0}));
   PH.text='';PH.err='';PH.res={plan:plan,lines:plan?lines:[],items:items,ai:1};PH.ai={ok:1};
   phPick(plan?(lines.indexOf('병')>=0?'병':lines[0]||'전체'):'');phDraw()}
-function phOcr(seq,d,note){PH.ai=note;phDraw();
+function phOcr(seq,d,note){PH.ai=note;PH.err='';phDraw();
   return admApi0('photoOcr',{data:d},true).then(function(r){if(seq!==PH.seq)return;PH.busy=false;PH.url='';
-      if(!r||!r.ok){var w={off:'지금은 사진 글자 읽기를 쓸 수 없어요. 「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',empty:'사진에서 글자를 찾지 못했어요. 더 밝고 또렷하게 다시 찍거나, 「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',big:'사진이 너무 커요. 다시 찍어 주세요.'};
-        return phFail(w[r&&r.why]||PH_FALL)}
-      phUseText(r.text)},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}phFail(PH_FALL)})}
+      if(!r||!r.ok){var pre=phAiPre(),w={off:(pre?'기본 글자 읽기도 지금은 쓸 수 없어요. ':'지금은 사진 글자 읽기를 쓸 수 없어요. ')+'「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',empty:'사진에서 글자를 찾지 못했어요. 더 밝고 또렷하게 다시 찍거나, 「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',big:'사진이 너무 커요. 다시 찍어 주세요.'};
+        return phFail(pre+(w[r&&r.why]||PH_FALL))}
+      phUseText(r.text)},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}phFail(phAiPre()+PH_FALL)})}
 function phFile(file){if(!file||PH.busy)return;var seq=++PH.seq;PH.busy=true;PH.err='';PH.text='';PH.items=null;PH.ai=null;phDraw();
   mealPrep(file).then(function(p){if(seq!==PH.seq)return null;PH.url=p.url;phDraw();return phSmall(p).then(function(d){if(seq!==PH.seq)return null;
     var mt=String(d).slice(0,8)==='iVBORw0K'?'image/png':'image/jpeg';
     return admApi0('aiParseEvents',{image:d,mimeType:mt},true).then(function(r){if(seq!==PH.seq)return;
       if(r&&r.mode==='ai'&&r.items&&r.items.length){PH.busy=false;PH.url='';return phUseAi(r)}
-      return phOcr(seq,d,aiWhy(r))},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}return phOcr(seq,d,aiWhy({mode:'fallback',reason:'error'}))})})},
+      return phOcr(seq,d,aiWhyPh(r))},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}return phOcr(seq,d,aiWhyPh({mode:'fallback',reason:'net'}))})})},
   function(e){if(seq!==PH.seq)return;phFail((e&&e.message)||'사진을 열지 못했어요. 다른 사진으로 해 주세요')})}
 /* 드라이브 글자 읽기는 2MB 이하가 좋아서, 크면 조금 더 줄여요 (방향은 mealPrep이 이미 바로잡음) */
 function phSmall(p){if(p.data.length<=2600000)return Promise.resolve(p.data);

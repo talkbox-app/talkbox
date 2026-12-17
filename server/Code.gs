@@ -111,7 +111,7 @@ var CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';           // 헷갈리는 0 O
 
 // 공지 사진 읽기 (Gemini). 자세한 쓰는 법은 시트의 「사용법」 탭.
 var NOTICE = {
-  model: 'gemini-2.5-flash',      // Gemini 모델 이름. 구글이 이름을 바꾸면 여기만 고치면 됩니다 (예: 'gemini-2.5-flash-lite')
+  model: 'gemini-3.6-flash',      // Gemini 모델 이름 (v25). 구글이 내리면(404) GEM_MODELS·내 키의 모델 목록에서 다음 무료 모델로 알아서 바꿔요
   folder: '공지 넣기',             // 시트와 같은 드라이브 폴더 안에 만드는 폴더 이름
   doneFolder: '처리됨',            // 다 읽은 파일을 옮겨 두는 폴더 (공지 넣기 안)
   everyMinutes: 15,               // 자동 읽기 간격(분). 1, 5, 10, 15, 30 중 하나
@@ -1736,15 +1736,14 @@ function askGemini_(key, file, mime) {
   var body = {
     contents: [{ role: 'user', parts: [
       { text: noticePrompt_() },
-      { inline_data: { mime_type: mime === 'image/heif' ? 'image/heif' : mime, data: Utilities.base64Encode(file.getBlob().getBytes()) } }
+      { inlineData: { mimeType: mime === 'image/heif' ? 'image/heif' : mime, data: Utilities.base64Encode(file.getBlob().getBytes()) } }
     ] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: NOTICE_SCHEMA, temperature: 0 }
   };
   var resp;
   try {
-    resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key },
-      payload: JSON.stringify(body), muteHttpExceptions: true });
+    var g = gemPost_(key, body); resp = g.resp; if (g.model) model = g.model;
+    if (!resp) throw new Error('net');
   } catch (e) {
     return { ok: false, stop: true, code: 'net', why: 'Gemini에 연결하지 못했어요 (인터넷이나 구글 쪽 문제). 다음 번에 다시 읽어요.' };
   }
@@ -3515,22 +3514,73 @@ function aiParseEvents_(a) {
   if (used >= AIEV.perDay) return { mode: 'fallback', reason: 'quota', detail: '오늘 AI 정리를 많이 했어요 (무료 한도 보호)' };
   p.setProperty(dk, String(used + 1));
   var parts = [{ text: aiEvPrompt_(!!img) }];
-  if (img) parts.push({ inline_data: { mime_type: mime, data: img } });
+  if (img) parts.push({ inlineData: { mimeType: mime, data: img.replace(/^data:[^,]*,/, '') } });
   else parts.push({ text: '--- 붙여 넣은 글 시작 ---\n' + text + '\n--- 붙여 넣은 글 끝 ---' });
-  var model = str_(NOTICE.model).replace(/^models\//, ''), resp;
-  try {
-    resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
-      payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: AIEV_SCHEMA, temperature: 0 } }) });
-  } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI에 연결하지 못했어요' }; }
-  var code = resp.getResponseCode(), json = null;
-  try { json = JSON.parse(String(resp.getContentText() || '')); } catch (e) {}
-  if (code === 429) return { mode: 'fallback', reason: 'quota', detail: 'AI 무료 사용량을 다 썼어요. 잠시 뒤 다시 해 주세요' };
-  if (code === 401 || code === 403 || code === 400 && /API_KEY|API key/i.test(JSON.stringify((json && json.error) || '')))
-    return { mode: 'fallback', reason: 'error', detail: 'AI 키가 맞지 않아요. 시트 「설정」 ' + CELL.GEMINI_KEY + ' 칸의 키를 확인해 주세요' };
-  if (code !== 200) return { mode: 'fallback', reason: 'error', detail: 'AI가 지금 답하지 않아요 (' + code + ')' };
+  var g = gemPost_(key, { contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: AIEV_SCHEMA, temperature: 0 } });
+  if (g.code !== 200) { var w = gemWhy_(g); return { mode: 'fallback', reason: w.reason, detail: w.detail, code: g.code || 0, tried: (g.tried || []).length }; }
+  var json = null;
+  try { json = JSON.parse(String(g.resp.getContentText() || '')); } catch (e) {}
   var cand = json && json.candidates && json.candidates[0];
   if (!cand || !cand.content || !cand.content.parts) return { mode: 'fallback', reason: 'error', detail: 'AI가 내용을 돌려주지 않았어요' };
-  var out = cand.content.parts.map(function (q) { return q && q.text ? String(q.text) : ''; }).join('').replace(/^\s*\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60\s*$/, '');
-  try { return aiEvClean_(JSON.parse(out)); } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI 답을 읽지 못했어요' }; }
+  var out = cand.content.parts.filter(function (q) { return q && !q.thought; }).map(function (q) { return q && q.text ? String(q.text) : ''; }).join('').replace(/^\s*\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60\s*$/, '');
+  try { var res = aiEvClean_(JSON.parse(out)); res.model = g.model; return res; } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI 답을 읽지 못했어요' }; }
+}
+
+// ==============================================================
+//  v25 Gemini 모델 고르기: 구글이 모델을 내리거나 이름을 바꿔도(404) 무료로 쓸 수 있는 다음 모델로 한 번 더 시도해요.
+//  잘 된 모델 이름만 스크립트 속성 gemModel 에 적어 둬요 (키가 아니라 비밀이 아님). 키는 머리글로만 보내요.
+// ==============================================================
+var GEM_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
+var GEM_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+function gemErrText_(resp) { try { var j = JSON.parse(String(resp.getContentText() || '')); var e = (j && j.error) || {}; return String(e.status || '') + ' ' + String(e.message || '') + ' ' + JSON.stringify(e.details || ''); } catch (x) { return ''; } }
+function gemSkip_(code, et) {   // 이 모델은 못 쓰니 다음 모델로 (모델 없음·지원 안 함·무료 한도 0)
+  if (code === 404) return true;
+  if (code === 400 && /not found|not supported|is not available|unsupported model|NOT_FOUND/i.test(et) && !/API_KEY|API key/i.test(et)) return true;
+  if (code === 429 && /limit:\s*0\b|free_tier[^"]*limit[^0-9]*0\b/i.test(et)) return true;
+  return false;
+}
+function gemFind_(key, tried) {   // 내 키로 쓸 수 있는 flash 모델 목록에서 아직 안 써 본 것 고르기
+  try {
+    var resp = UrlFetchApp.fetch(GEM_URL + '?pageSize=200', { method: 'get', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+    if (resp.getResponseCode() !== 200) return [];
+    var ms = (JSON.parse(String(resp.getContentText() || '')).models || []).filter(function (m) {
+      var n = str_(m.name).replace(/^models\//, '');
+      return /^gemini-[0-9.]+-flash(-lite)?$/.test(n) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 && tried.indexOf(n) < 0;
+    }).map(function (m) { return str_(m.name).replace(/^models\//, ''); });
+    var ver = function (n) { return parseFloat((/^gemini-([0-9.]+)/.exec(n) || [0, '0'])[1]) || 0; };
+    ms.sort(function (a, b) { var la = /-lite$/.test(a) ? 1 : 0, lb = /-lite$/.test(b) ? 1 : 0; return la - lb || ver(b) - ver(a); });
+    return ms.slice(0, 3);
+  } catch (e) { return []; }
+}
+// body: generateContent 요청. 돌려주는 값: { resp, code, model, et, tried } (resp 는 마지막 응답, 연결 실패면 null)
+function gemPost_(key, body) {
+  var p = PropertiesService.getScriptProperties(), saved = str_(p.getProperty('gemModel')).split('|')[0];
+  var list = [saved, str_(NOTICE.model).replace(/^models\//, '')].concat(GEM_MODELS).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+  var tried = [], found = false, last = { resp: null, code: 0, model: '', et: '' }, noSchema = false;
+  for (var n = 0; n < 6 && list.length; n++) {
+    var model = list.shift(), b = body;
+    if (noSchema && b.generationConfig && b.generationConfig.responseSchema) { b = JSON.parse(JSON.stringify(body)); delete b.generationConfig.responseSchema; }
+    var resp;
+    try { resp = UrlFetchApp.fetch(GEM_URL + '/' + encodeURIComponent(model) + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(b), muteHttpExceptions: true }); }
+    catch (e) { last = { resp: null, code: 0, model: model, et: 'net' }; break; }
+    var code = resp.getResponseCode(), et = code === 200 ? '' : gemErrText_(resp);
+    tried.push(model); last = { resp: resp, code: code, model: model, et: et };
+    if (code === 200) { if (model !== saved) p.setProperty('gemModel', model + '|' + today_()); break; }
+    if (code === 400 && !noSchema && /responseSchema|response_schema|schema|Unknown name|Invalid JSON payload/i.test(et) && !/API_KEY|API key/i.test(et)) { noSchema = true; list.unshift(model); tried.pop(); continue; }
+    if (!gemSkip_(code, et) && code < 500) break;   // 500·503(모델이 붐빔)도 다음 모델로 한 번 더
+    if (model === saved) p.deleteProperty('gemModel');
+    if (!list.length && !found) { found = true; list = gemFind_(key, tried); }
+  }
+  last.tried = tried;
+  return last;
+}
+// 실패를 짧은 이유로 (키 값·구글 원문은 돌려주지 않아요)
+function gemWhy_(g) {
+  var c = g.code, et = g.et || '';
+  if (!g.resp) return { reason: 'net', detail: 'AI 서버에 연결하지 못했어요' };
+  if (c === 401 || c === 403 || (c === 400 && /API_KEY|API key/i.test(et))) return { reason: 'key', detail: 'AI 키가 맞지 않거나 막혔어요' };
+  if (c === 429) return { reason: 'quota', detail: 'AI 무료 사용량을 다 썼어요' };
+  if (gemSkip_(c, et)) return { reason: 'model', detail: '쓸 수 있는 AI 모델을 찾지 못했어요' };
+  if (c >= 500) return { reason: 'busy', detail: 'AI 서버가 잠시 바빠요' };
+  return { reason: 'error', detail: 'AI가 요청을 받지 않았어요' };
 }
