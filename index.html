@@ -30,9 +30,29 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<script>window.SOTONG_API='https://sotong8.sotong8.workers.dev/';if('serviceWorker' in navigator)addEventListener('load',function(){var sw=navigator.serviceWorker,had=!!sw.controller,bar=function(w){if(window.__swb)return;window.__swb=1;var b=document.createElement('button');b.className='swbar';b.innerHTML='새 버전이 있어요 · <u>업데이트</u>';b.onclick=function(){b.disabled=true;b.textContent='업데이트 중…';w.postMessage('skip');setTimeout(function(){location.reload()},4000)};document.body.appendChild(b)};
-sw.register('sw.js').then(function(r){window.SWREG=r;var watch=function(w){if(w)w.addEventListener('statechange',function(){if(w.state==='installed'&&sw.controller)bar(w)})};if(r.waiting&&sw.controller)bar(r.waiting);watch(r.installing);r.addEventListener('updatefound',function(){watch(r.installing)});try{r.update().then(null,function(){})}catch(e){}},function(){});
-sw.addEventListener('controllerchange',function(){if(!had){had=true;return}if(window.__swr)return;window.__swr=1;location.reload()})});</script>
+<script>window.SOTONG_API='https://sotong8.sotong8.workers.dev/';if('serviceWorker' in navigator)addEventListener('load',function(){var sw=navigator.serviceWorker,had=!!sw.controller,reg=null,laterHid=false,laterT=0,applying=false,lastChk=Date.now();
+var ICON='<svg viewBox="0 0 30 30" fill="none" aria-hidden="true" focusable="false"><path d="M22.6 11.2A8 8 0 0 0 8 9.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M7.4 18.8A8 8 0 0 0 22 20.4" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M22.9 5.6v5.8h-5.8M7.1 24.4v-5.8h5.8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 11.2l1.05 2.75L18.8 15l-2.75 1.05L15 18.8l-1.05-2.75L11.2 15l2.75-1.05z" fill="#fff"/></svg>';
+function closePop(w,done){if(!w||w.out)return;w.out=1;w.classList.add('out');setTimeout(function(){w.remove();if(done)done()},230)}
+function reloadOnce(){if(window.__swr)return;window.__swr=1;location.reload()}
+function hardReload(){if(window.__swr)return;window.__swr=1;var go=function(){location.reload()};try{fetch(location.href,{cache:'reload'}).then(go,go)}catch(e){go()}}
+function later(w){laterHid=false;laterT=Date.now();closePop(w,function(){window.__swb=0})}
+function apply(w){if(applying)return;applying=true;var go=w.querySelector('.updGo'),lt=w.querySelector('.updLater');lt.disabled=true;go.disabled=true;go.innerHTML='<i class="updSp" aria-hidden="true"></i><span>업데이트 중...</span>';
+  var k=reg&&reg.waiting;if(!k){hardReload();return}
+  try{k.postMessage('skip')}catch(e){}try{k.postMessage({type:'SKIP_WAITING'})}catch(e){}
+  setTimeout(function(){if(!window.__swr){applying=false;hardReload()}},6000)}
+function bar(w){if(!w||!sw.controller)return;if(window.__swb||document.getElementById('updPop'))return;window.__swb=1;
+  var o=document.createElement('div');o.className='updw';o.id='updPop';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-labelledby','updT');o.setAttribute('aria-describedby','updD');
+  o.innerHTML='<div class="updc"><div class="updI">'+ICON+'</div><span class="updK">새 버전 준비됨</span><h2 id="updT">새 버전으로 업데이트할까요?</h2><p id="updD">더 편하고 안전한 최신 화면이 준비되었어요.<br>지금 바로 바꿀 수 있어요.</p><button type="button" class="updGo">지금 업데이트</button><button type="button" class="updLater">나중에</button></div>';
+  o.querySelector('.updGo').onclick=function(){apply(o)};o.querySelector('.updLater').onclick=function(){later(o)};
+  o.addEventListener('keydown',function(e){if(e.key==='Escape'&&!applying)later(o)});
+  document.body.appendChild(o);try{o.querySelector('.updc').setAttribute('tabindex','-1');o.querySelector('.updc').focus({preventScroll:true})}catch(e){}}
+function offer(){if(!reg)return;var w=reg.waiting;if(w&&sw.controller){if(laterT&&!laterHid)return;if(laterT&&Date.now()-laterT<1500)return;laterT=0;bar(w)}}
+function check(){if(!reg)return;if(Date.now()-lastChk<30000){offer();return}lastChk=Date.now();try{reg.update().then(offer,function(){})}catch(e){}}
+sw.register('sw.js').then(function(r){reg=r;window.SWREG=r;var watch=function(w){if(w)w.addEventListener('statechange',function(){if(w.state==='installed'&&sw.controller){laterT=0;bar(w)}})};if(r.waiting&&sw.controller)bar(r.waiting);watch(r.installing);r.addEventListener('updatefound',function(){watch(r.installing)});try{r.update().then(null,function(){})}catch(e){}},function(){});
+sw.addEventListener('controllerchange',function(){if(!had){had=true;return}reloadOnce()});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){if(laterT)laterHid=true;return}if(document.visibilityState==='visible')check()});
+addEventListener('pageshow',function(e){if(e.persisted)check()});
+});</script>
 <script>/* 다른 선거구도 같은 화면을 쓰도록, 링크의 ?s=서버ID 또는 #s=서버ID 로 서버를 고릅니다. 없으면 8선거구 서버. */
 (function(){var DEF=window.SOTONG_DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
@@ -599,6 +619,39 @@ html.admmode .toast{top:calc(50px + env(safe-area-inset-top))}
 #admBand.m7Sheen .shd{animation:m7ShPulse .62s var(--m7p) .12s both}
 @keyframes m7ShPulse{0%{transform:scale(1)}40%{transform:scale(1.5);filter:drop-shadow(0 0 6px rgba(255,255,255,.95))}100%{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){nav.tab .m7Pill,.btn,.li,.opt{transition:none!important}.btn[aria-busy=true]::before,.m7ScanW::before,#psTxt.m7AiBusy,.aibadge.ok.m7G,.aibadge.ok.m7G::after,.m7Card,#admBand.m7Sheen::after,#admBand.m7Sheen,#admBand.m7Sheen .shd,.page,.toast{animation:none!important}.mSent *,.mSent svg,#like .m7H *{animation:none!important}.mdl{-webkit-backdrop-filter:none;backdrop-filter:none}}
+
+/* v30: 새 버전 안내 팝업 — 애플 iOS 느낌 리퀴드 글래스 (무음) */
+.updw{position:fixed;inset:0;z-index:130;display:flex;align-items:center;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));background:rgba(15,23,42,.38);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:updDim .28s ease-out both;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Apple SD Gothic Neo','Pretendard','Noto Sans KR',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+@keyframes updDim{from{opacity:0}to{opacity:1}}
+.updw.out{animation:updDimOut .22s ease-in both;pointer-events:none}
+@keyframes updDimOut{to{opacity:0}}
+.updw .updc{outline:none;position:relative;width:100%;max-width:336px;box-sizing:border-box;padding:28px 22px 16px;border-radius:26px;text-align:center;color:#1d1d1f;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,.75);box-shadow:0 24px 60px rgba(0,0,0,.22),0 4px 16px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.9);animation:updIn .56s cubic-bezier(.22,1.25,.36,1) both;transform-origin:50% 60%}
+@keyframes updIn{0%{opacity:0;transform:translateY(14px) scale(.94)}60%{opacity:1}100%{opacity:1;transform:none}}
+.updw.out .updc{animation:updOut .22s ease-in both}
+@keyframes updOut{to{opacity:0;transform:translateY(8px) scale(.96)}}
+.updw .updI{position:relative;width:56px;height:56px;margin:0 auto 14px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(160deg,#0A84FF 0%,#0066FF 100%);box-shadow:0 8px 22px rgba(0,102,255,.36),0 0 0 6px rgba(10,132,255,.10),inset 0 1px 0 rgba(255,255,255,.45);animation:updBadge .7s cubic-bezier(.22,1.25,.36,1) .08s both}
+@keyframes updBadge{0%{opacity:0;transform:scale(.7)}100%{opacity:1;transform:none}}
+.updw .updI svg{width:30px;height:30px;display:block}
+.updw .updK{display:block;font-size:12px;font-weight:600;letter-spacing:.01em;color:#0071e3;margin:0 0 6px}
+.updw h2{margin:0 0 8px;font-size:20px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:#1d1d1f;word-break:keep-all}
+.updw p{margin:0 0 20px;font-size:14.5px;line-height:1.5;letter-spacing:-.01em;color:#5b5b62;word-break:keep-all}
+.updw .updGo{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border:0;border-radius:14px;background:#007AFF;color:#fff;font:inherit;font-size:17px;font-weight:600;letter-spacing:-.01em;cursor:pointer;box-shadow:0 6px 16px rgba(0,122,255,.28);transition:transform .16s cubic-bezier(.2,.7,.3,1),background-color .16s ease,filter .16s ease;-webkit-tap-highlight-color:transparent}
+.updw .updGo:active{transform:scale(.97);background:#0066d6}
+.updw .updGo:focus-visible,.updw .updLater:focus-visible{outline:3px solid rgba(0,122,255,.45);outline-offset:2px}
+.updw .updGo[disabled]{opacity:1;cursor:default;background:#0a74ea}
+.updw .updGo[disabled]:active{transform:none}
+.updw .updSp{width:18px;height:18px;border-radius:50%;border:2.2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:updSpin .8s linear infinite;box-sizing:border-box}
+@keyframes updSpin{to{transform:rotate(360deg)}}
+.updw .updLater{display:block;width:100%;min-height:44px;margin-top:6px;border:0;border-radius:12px;background:transparent;color:#6e6e73;font:inherit;font-size:16px;font-weight:500;cursor:pointer;transition:background-color .15s ease,transform .15s ease;-webkit-tap-highlight-color:transparent}
+.updw .updLater:active{background:rgba(120,120,128,.12);transform:scale(.98)}
+.updw .updLater[disabled]{opacity:.45}
+@media(prefers-color-scheme:dark){
+.updw{background:rgba(0,0,0,.52)}
+.updw .updc{color:#f5f5f7;background:rgba(38,38,42,.80);border-color:rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.55),0 4px 16px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12)}
+.updw h2{color:#f5f5f7}.updw p{color:#b8b8c0}.updw .updK{color:#409cff}
+.updw .updLater{color:#a1a1a8}.updw .updLater:active{background:rgba(255,255,255,.10)}
+.updw .updI{box-shadow:0 8px 22px rgba(10,132,255,.45),0 0 0 6px rgba(10,132,255,.16),inset 0 1px 0 rgba(255,255,255,.4)}}
+@media(prefers-reduced-motion:reduce){.updw,.updw .updc,.updw .updI{animation:none!important}.updw .updSp{animation:updSpin .8s linear infinite!important}}
 </style>
 </head>
 <body>
@@ -1458,7 +1511,7 @@ $('#rfBtn').addEventListener('click',function(){refreshNow(false)});
     if(go){el.classList.add('spin');el.style.transform='translate(-50%,14px)';el.firstChild.style.transform='';refreshNow(false).then(function(){el.remove()})}else el.remove()};
   addEventListener('touchend',end,{passive:true});addEventListener('touchcancel',end,{passive:true})})();
 /* 앱으로 돌아오면: 새 버전 확인 + 3분 넘게 지난 내용이면 새로 받기 */
-document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')return;try{if(window.SWREG)SWREG.update().then(null,function(){})}catch(e){}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState!=='visible')return;/* v30: 새 버전 확인은 위쪽 업데이트 팝업 코드가 30초 간격으로 해요 */
   if(GATE&&!$('#gate')&&LAST_LOAD&&Date.now()-LAST_LOAD>STALE_MS)refreshNow(true)});
 /* 테스트 모드와 일반 모드의 '보낸 글'·'공감' 기록을 따로 보관해요 (섞이지 않게) */
 function modeSwap(test){var want=test?'t':'n',cur=ls.get('mode8','n');if(cur===want)return;
@@ -2426,7 +2479,7 @@ $('#page').addEventListener('click',function(e){var b=e.target.closest&&e.target
     else{out=[mn,document.querySelector('body>header.top'),nv0()];if(!pg.hidden&&overlays())out.push(pg)}
     return out.filter(Boolean)}
   function nv0(){return document.querySelector('nav.tab')}
-  function isOv(n){return n&&n.nodeType===1&&n.classList&&!n.classList.contains('m2gh')&&(n.classList.contains('mdl')||n.classList.contains('pop')||(n.id==='adm'&&n.classList.contains('sheet')))}
+  function isOv(n){return n&&n.nodeType===1&&n.classList&&!n.classList.contains('m2gh')&&(n.classList.contains('mdl')||n.classList.contains('pop')||n.classList.contains('updw')||(n.id==='adm'&&n.classList.contains('sheet')))}
   function overlays(){return [].some.call(document.body.children,isOv)}
   function want(){return !pg.hidden||overlays()}
   function clearAn(){an.forEach(function(x){try{x.cancel()}catch(e){}});an=[]}
