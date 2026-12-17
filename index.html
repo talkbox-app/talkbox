@@ -53,8 +53,24 @@ sw.addEventListener('controllerchange',function(){if(!had){had=true;return}reloa
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){if(laterT)laterHid=true;return}if(document.visibilityState==='visible')check()});
 addEventListener('pageshow',function(e){if(e.persisted)check()});
 });</script>
+<script>/* v31: 선거구마다 주소 ?d=번호 (없으면 8선거구 — 예전 링크 그대로). 1~7선거구는 서버 주소에 ?d=, 저장 칸 이름에 _d번호를 붙여 같은 휴대폰에서도 섞이지 않아요.
+   선거구끼리 오가는 메뉴·목록·링크는 없어요 (각 선거구 = 따로 떨어진 섬). 홈 화면 앱으로 열면 마지막으로 연 선거구를 이 휴대폰에서만 기억해요. */
+(function(){var RE=/^[a-z0-9_-]{1,12}$/,D='8',m=/[?&]d=([A-Za-z0-9_-]{1,12})(?:[&#]|$)/.exec(location.search),sa=false,mem='';
+try{sa=(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}catch(e){}
+try{mem=localStorage.getItem('distApp')||''}catch(e){}
+if(m)D=m[1].toLowerCase();else if(sa&&RE.test(mem))D=mem;
+if(!RE.test(D))D='8';
+if(!sa||m){try{localStorage.setItem('distApp',D)}catch(e){}}
+window.SOTONG_D=D;
+try{if(window.caches&&caches.open)caches.open('sotong8-dist').then(function(c){return c.put('./__dist',new Response(D))}).catch(function(){})}catch(e){}
+if(D==='8')return;
+window.SOTONG_API=window.SOTONG_API+'?d='+encodeURIComponent(D);
+document.documentElement.classList.add('dpend');document.title=D+'선거구 소통창구';
+var P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,K=/^[A-Za-z_]+8$/,X={srv8:1,__t8:1},sfx='_d'+D,k_=function(s,k){return s===localStorage&&typeof k==='string'&&K.test(k)&&!X[k]?k+sfx:k};
+P.getItem=function(k){return g.call(this,k_(this,k))};P.setItem=function(k,v){return st.call(this,k_(this,k),v)};P.removeItem=function(k){return rm.call(this,k_(this,k))}})();</script>
+<style>.dpend header .tt{visibility:hidden}</style>
 <script>/* 다른 선거구도 같은 화면을 쓰도록, 링크의 ?s=서버ID 또는 #s=서버ID 로 서버를 고릅니다. 없으면 8선거구 서버. */
-(function(){var DEF=window.SOTONG_DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
+(function(){if(window.SOTONG_D&&window.SOTONG_D!=='8')return;/* v31: 1~7선거구는 위 ?d= 방식만 */var DEF=window.SOTONG_DEF=window.SOTONG_API,id='',m=/[?&]s=([A-Za-z0-9_-]{20,})(?:[&#]|$)/.exec(location.search)||/(?:^#|&)s=([A-Za-z0-9_-]{20,})(?:&|$)/.exec(location.hash),sv='';
 try{sv=localStorage.getItem('srv8')||''}catch(e){}
 if(m){id=m[1];try{localStorage.setItem('srv8',id)}catch(e){}}else if(/^[A-Za-z0-9_-]{20,}$/.test(sv)&&((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true))id=sv;/* 기억한 서버는 홈 화면 앱으로 열 때만 씁니다. 주소만 있는 링크는 늘 8선거구 */
 if(id&&DEF&&DEF.indexOf('/s/'+id+'/')<0&&id.indexOf('AKfycbxaPQc1')!==0){/* 8선거구 예전 서버 ID를 기억한 휴대폰은 새 서버(Cloudflare)를 그대로 써요 */window.SOTONG_API='https://script.google.com/macros/s/'+id+'/exec';
@@ -735,6 +751,7 @@ var CATS=['안전','근무환경','임금·수당','근무시간·교대','복�
 var LIVE=!!(window.google&&google.script&&google.script.run),API=window.SOTONG_API||'';
 var DIST='8선거구';
 function applyDist(n){n=String(n||'').trim();if(!n||n===DIST)return;var tw=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),t;while((t=tw.nextNode())){if(t.parentNode&&t.parentNode.tagName!=='SCRIPT'&&t.nodeValue.indexOf(DIST)>=0)t.nodeValue=t.nodeValue.split(DIST).join(n)}DIST=n;document.title=n+' 소통창구'}
+(function(){var h=(window.SOTONG_D||'8')+'선거구';if(h!=='8선거구')applyDist(h);document.documentElement.classList.remove('dpend')})();
 function loadMeta(){if(!API)return;fetch(API,{method:'POST',body:JSON.stringify({fn:'getMeta',args:[]}),redirect:'follow'}).then(function(x){return x.json()}).then(function(j){if(j&&j.ok){var d=JSON.parse(j.data);applyDist(d.dist)}},function(){})}
 var GATE=(function(){try{return JSON.parse(localStorage.getItem('gate8'))||''}catch(e){return ''}})();
 var SEAT_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1199,7 +1216,7 @@ function restore(){var R=REC;if(!R)return Promise.resolve();if(!HASCRYPTO){REC=n
 /* 이 휴대폰의 기록만 지우기 (서버의 글·카톡 링크는 그대로) */
 function wipePhone(){ask({title:'이 폰에서 기록을 지울까요?',body:'이 휴대폰에 있는 입장 상태, 내 자리 코드, 보낸 글 번호, 공감 기록, 되찾기 비밀값을 모두 지워요. 서버의 글과 카톡에 저장한 링크는 그대로예요. 폰을 남에게 주거나 팔기 전에 눌러 주세요.',yes:'모두 지우기'}).then(function(ok){if(!ok)return;
   ['seat8','seatNew8','gate8','mine8','liked8','rk8','recSaved8','rkk8','rkp8','sent8','sentI8','ping8','recTip8','inst8','adm8','data8','dist8','mode8','mineT8','mineN8','likedT8','likedN8','seen8','seenT8','gseen8','gcur8','gchk8','push8','pushW8','a2hs8','keepX8'].forEach(function(k){try{localStorage.removeItem(k)}catch(e){}});
-  try{localStorage.removeItem('srv8')}catch(e){}location.replace(location.pathname)})}
+  try{localStorage.removeItem('srv8')}catch(e){}location.replace(location.pathname+((window.SOTONG_D||'8')!=='8'?'?d='+encodeURIComponent(window.SOTONG_D):''))})}
 function chromeIntent(){var u=location.origin+location.pathname,q=cleanQ(),hs=/^[A-HJ-NP-Z2-9]{8}$/.test(normSeat(ls.get('seat8','')));
   var extra=[];if(hs||mine.length)extra.push('m='+moveCode());if(REC)extra.push('r='+REC+(GATE?'&g='+encodeURIComponent(GATE):''));
   var full=u+(q?q+(extra.length?'&':''):(extra.length?'?':''))+extra.join('&');
@@ -1730,7 +1747,7 @@ var _v29D=admDraw;admDraw=function(){if(AD.mode!=='sheet'&&(AD.tab==='set'||AD.t
 function aiLine(k){if(!k||!k.set)return '<b style="color:var(--red)">없어요</b> · 공지 사진 읽기·AI 일정 정리는 기본 규칙으로만 돌아가요';return '<b>설정됨</b> · '+(k.src==='app'?'앱에서 넣은 키':'서버 기본 키')+(k.last4?' · 끝 ••••'+esc(k.last4):'')}
 function admSetV(){var s=AD.set||{},k=AD.ai||{},p=AD.ps||{};
   aB('<h3 class="ah">선거구 이름·인원수</h3><p class="meta">선거구가 합쳐지면 새 이름과 인원수를 넣어 주세요. 인원수만큼만 휴대폰이 들어올 수 있어요 (0이면 제한 없음). 지금 들어온 휴대폰 '+(s.seats||0)+'대.</p>'+
-   fld('선거구 이름','sDist',s.name||'',{ph:'예: 8선거구 (비우면 8선거구)',max:30})+'<p class="meta" style="margin-top:6px">앱 맨 위에는 「충주2공장」 뒤에 이 이름이 붙어요. 이름에 「충주2공장」은 넣지 않아도 돼요.</p>'+fld('인원수 (자리 수)','sCap',s.cap==null?'':s.cap,{type:'number',max:5})+'<button class="btn" data-act="setSave" style="margin-top:12px">이름·인원수 저장</button>'+
+   fld('선거구 이름','sDist',s.name||'',{ph:'예: '+(window.SOTONG_D||'8')+'선거구 (비우면 '+(window.SOTONG_D||'8')+'선거구)',max:30})+'<p class="meta" style="margin-top:6px">앱 맨 위에는 「충주2공장」 뒤에 이 이름이 붙어요. 이름에 「충주2공장」은 넣지 않아도 돼요.</p>'+fld('인원수 (자리 수)','sCap',s.cap==null?'':s.cap,{type:'number',max:5})+'<button class="btn" data-act="setSave" style="margin-top:12px">이름·인원수 저장</button>'+
    '<h3 class="ah">코드 모아 보기</h3><div class="acard"><div class="arow"><span>입장 코드</span><b style="margin-left:auto;letter-spacing:.04em">'+esc(s.gate||'(없음)')+'</b></div><button class="btn soft" data-at="seat" style="margin-top:10px;min-height:44px">입장 코드 바꾸러 가기</button></div>'+
    '<div class="acard"><div class="arow"><span>대표 테스트 코드</span><b id="tcode" style="margin-left:auto;letter-spacing:.04em">••••••</b><button class="abtn" data-act="tcShow" style="margin-left:8px">보기</button></div><p class="meta" style="margin-top:6px">자리를 쓰지 않고 시험 글만 쓰는 코드예요. 시험 글은 조합원에게 보이지 않아요.</p>'+
    fld('새 대표 테스트 코드','tcNew','',{ph:'영문·숫자 4~12자 (입장 코드와 달라야 해요)',max:12})+'<button class="btn gray" data-act="testCodeChange" style="margin-top:10px;min-height:46px">대표 테스트 코드 바꾸기</button></div>'+
@@ -1776,6 +1793,72 @@ function v29Act(b,a){
   if(a==='syncSheet')return admDo(b,'syncSheet',{},function(r){return r.ok?'시트에 지금 장부를 모두 옮겨 적었어요':'시트에 옮기지 못했어요. '+whyKo(r.why)},function(){admDraw()});
   if(a==='sheetOpen'){var u=(AD.ms||{}).sheet;if(u)window.open(u,'_blank','noopener');return}}
 var _v29C=admClick;admClick=function(e){var b=e.target.closest('[data-act]');if(b&&V29_ACT[b.dataset.act]&&b.closest('#adm')){e.preventDefault();return v29Act(b,b.dataset.act)}return _v29C(e)};
+
+/* ===== v31 「관리 › 총괄 관리」: 8선거구 대의원(총괄)에게만 보여요. 서버도 8선거구 세션만 받아요.
+   선거구마다 DB가 따로라서, 이 화면도 다른 선거구의 글·고충·자리·숫자를 볼 수 없어요. 이름·인원수·링크·코드 발급만. ===== */
+var SUPER=(window.SOTONG_D||'8')==='8';
+ADM_R.superList=1;ADM2.superResetAdmin=1;ADM2.superResetGate=1;
+if(SUPER)ATABS.push(['super','총괄 관리']);
+(function(){var s=document.createElement('style');s.textContent='.sbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.sbtns .abtn{min-height:40px}.scode{font:700 18px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;word-break:break-all;background:var(--bg2,#f2f4f6);border-radius:12px;padding:10px 12px;margin:4px 0 10px;text-align:center}.slink{font-size:14px;word-break:break-all;color:var(--mute);margin:2px 0 10px}.supF:empty{display:none}.supF{margin-top:10px}';document.head.appendChild(s)})();
+function sName(id){var x=((AD.sup||{}).districts||[]).filter(function(d){return d.id===id})[0];return x&&x.open&&x.name?x.name:id+'선거구'}
+var _v31M=admMsg;admMsg=function(a,p){p=p||{};
+  if(a==='superSave')return p._new?{t:p.target+'선거구를 새로 열까요?',b:'「'+(p.name||p.target+'선거구')+'」 · 인원수 '+(p.cap?p.cap+'명':'제한 없음')+'으로 열어요. 입장 코드와 대의원(중간 관리자) 코드를 새로 만들어 한 번만 보여 드려요.'}:{t:'「'+(p.name||p.target+'선거구')+'」 · 인원수 '+(p.cap?p.cap+'명':'제한 없음')+'으로 바꿀까요?',b:'그 선거구 앱의 이름과 자리 수가 바로 바뀌어요. 그 선거구의 글·고충은 열지 않아요.'};
+  if(a==='superResetAdmin')return {t:sName(p.target)+' 대의원 코드를 새로 발급할까요?',b:'새 코드는 지금 한 번만 보여 드려요. 복사해서 그 선거구 대의원에게만 따로 전해 주세요.',w:'그 선거구의 예전 대의원 코드는 바로 못 쓰고, 켜 둔 대의원 모드도 모두 꺼져요.'};
+  if(a==='superResetGate')return {t:sName(p.target)+' 입장 코드를 새로 발급할까요?',b:'새 입장 코드는 지금 한 번만 보여 드려요. 그 선거구 대의원에게 전해 주세요.',w:'그 선거구에 들어와 있던 휴대폰 자리가 모두 비워져서, 모두 새 입장 코드로 다시 들어와야 해요.'};
+  return _v31M(a,p)};
+var _v31D=admDraw;admDraw=function(){
+  if(AD.mode!=='sheet'&&AD.tab==='super'){if(!SUPER){AD.tab='home';return _v31D()}aB('<p class="meta" style="padding:24px 0">불러오는 중…</p>');
+    return admApi('superList').then(function(r){AD.sup=r;admSupV()},function(e){admErr(e);aB('<p class="meta" style="padding:24px 0">불러오지 못했어요. '+esc(e&&e.message||'')+'</p>')})}
+  if(!SUPER&&AD.mode!=='sheet'&&AD.tab==='data'){aB('<p class="meta" style="padding:24px 0">불러오는 중…</p>');
+    return admApi('dataSummary').then(function(d){AD.ds=d;AD.ms=null;admDataV()},function(e){admErr(e);aB('<p class="meta" style="padding:24px 0">불러오지 못했어요. '+esc(e&&e.message||'')+'</p>')})}
+  return _v31D()};
+/* 중간 관리자(1~7선거구): 구글 시트 카드, 공용 AI 키 바꾸기·지우기, 알림 키 새로 만들기는 숨겨요 (서버도 막아요) */
+var _v31DV=admDataV;admDataV=function(){_v31DV();if(SUPER)return;var b=$('#admB');if(!b)return;[].forEach.call(b.querySelectorAll('h3.ah'),function(h){if(h.textContent==='구글 시트'){var n=h.nextElementSibling;if(n&&n.classList.contains('acard'))n.remove();h.remove()}});[].forEach.call(b.querySelectorAll('[data-act="syncSheet"],[data-act="sheetOpen"]'),function(x){x.remove()})};
+var _v31SV=admSetV;admSetV=function(){_v31SV();if(SUPER)return;var b=$('#admB');if(!b)return;
+  var rmv=function(sel,next){[].forEach.call(b.querySelectorAll(sel),function(x){var n=x.nextElementSibling;if(next&&n&&n.tagName==='P')n.remove();x.remove()})};
+  rmv('label[for="aKey"]');rmv('#aKey');rmv('[data-act="aiKeySet"]',1);rmv('[data-act="aiKeyClear"]');rmv('[data-act="vapidRegen"]',1);
+  [].forEach.call(b.querySelectorAll('h3.ah'),function(h){if(/^AI 키/.test(h.textContent)){var p=h.nextElementSibling;if(p&&p.tagName==='P')p.textContent='공지 사진 읽기와 AI 일정 정리에 쓰는 공용 키예요. 키는 총괄 관리자가 관리하고, 이 선거구에서도 함께 써요.'}})};
+var _v31AL=aiLine;aiLine=function(k){if(k&&k.set&&k.src==='shared')return '<b>설정됨</b> · 공용 키'+(k.last4?' · 끝 ••••'+esc(k.last4):'');return _v31AL(k)};
+function admSupV(){var L=(AD.sup||{}).districts||[];
+  aB('<h3 class="ah">선거구 관리</h3><p class="meta">총괄 관리자에게만 보이는 화면이에요. 선거구마다 장부(DB)가 완전히 따로라서, 다른 선거구의 글·고충·자리·숫자는 여기서도 볼 수 없어요. 지금 코드도 볼 수 없고, 필요할 때 새로 발급만 해요.</p>'+
+   L.map(function(d){var me=d.id==='8',id=esc(d.id);return '<div class="acard sup" data-sid="'+id+'"><div class="arow" style="flex-wrap:wrap;gap:6px"><b>'+esc(d.open?d.name:d.id+'선거구')+'</b>'+(me?chip('총괄'):'')+(d.open?'':chip('아직 안 열림','tst'))+'<span class="meta" style="margin-left:auto">인원수 '+(d.open?(d.cap?esc(d.cap)+'명':'제한 없음'):'-')+'</span></div>'+
+     (d.open?'<p class="meta" style="margin-top:4px">입장 코드 '+(d.gate?'정해짐':'없음')+' · 대의원 코드 '+(d.admin?'정해짐':'없음')+'</p>':'<p class="meta" style="margin-top:4px">「열기」를 누르면 이름·인원수를 정하고 코드를 새로 만들어요.</p>')+
+     '<div class="sbtns">'+(d.open?'<button class="abtn" data-act="supLink" data-id="'+id+'">링크 복사</button>':'')+'<button class="abtn" data-act="supEdit" data-id="'+id+'">'+(d.open?'이름·인원수':'열기')+'</button>'+(me||!d.open?'':'<button class="abtn" data-act="supAdm" data-id="'+id+'">대의원 코드 발급</button><button class="abtn" data-act="supGate" data-id="'+id+'" style="color:var(--red)">입장 코드 재발급</button>')+'</div><div class="supF" id="supF_'+id+'"></div></div>'}).join('')+
+   '<button class="btn soft" data-act="supNew" style="margin-top:12px">+ 새 선거구 추가</button><div class="supF" id="supF__new"></div>'+
+   '<p class="meta" style="margin:16px 0 60px">새 선거구는 서버에 그 선거구 장부(DB)가 먼저 연결돼 있어야 열 수 있어요. 8선거구 코드는 「대의원 코드」·「자리·차단」 탭에서 바꿔요.</p>')}
+function supRow(id){return ((AD.sup||{}).districts||[]).filter(function(d){return d.id===id})[0]||null}
+function supGroup(c){return String(c).replace(/(.{5})(?=.)/g,'$1 ')}
+function supMsg(o){var n=o.name||'',t='😊 안녕하세요, 윤형준입니다.\n\n';
+  if(o.admin)t+='🔐 '+n+' 소통창구 대의원 코드를 보내 드립니다.\n대의원 코드: '+o.admin+'\n앱에서 「대의원」 버튼을 누르고 이 코드를 넣으시면 '+n+' 관리 화면이 열립니다. 코드는 대의원님만 보관해 주세요.\n\n';
+  if(o.gate)t+='🔑 '+n+' 입장 코드는 '+o.gate+'입니다.\n선거구 조합원께 앱 주소와 함께 안내해 주시면 됩니다.\n\n';
+  return t+'📱 앱 주소는 다음 메시지로 보내 드립니다.'}
+function supCard(o){var w=document.createElement('div');w.className='mdl admAsk';w.id='supCard';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');
+  w.innerHTML='<div class="box"><div class="aah">'+I.shield+'<span>1회용 · 지금 한 번만 보여요</span></div><h2>'+esc(o.name)+'</h2>'+
+   (o.admin?'<p class="meta">대의원(중간 관리자) 코드</p><div class="scode" id="supA">'+esc(supGroup(o.admin))+'</div>':'')+(o.gate?'<p class="meta">입장 코드</p><div class="scode" id="supG">'+esc(o.gate)+'</div>':'')+
+   '<p class="meta">앱 주소</p><div class="slink">'+esc(o.link)+'</div>'+
+   '<div class="sbtns"><button class="abtn" data-c="m">카톡 안내 문구 복사</button><button class="abtn" data-c="l">앱 주소 복사</button>'+(o.admin?'<button class="abtn" data-c="a">대의원 코드 복사</button>':'')+(o.gate?'<button class="abtn" data-c="g">입장 코드 복사</button>':'')+'</div>'+
+   '<p class="ab" style="margin-top:12px">닫으면 이 코드는 다시 볼 수 없어요. 잃어버리면 여기서 새로 발급하면 돼요. 카톡은 안내 문구를 먼저, 앱 주소는 따로 한 번 더 보내 주세요.</p><button class="btn aok" data-c="x" style="margin-top:6px">다 옮겼어요 · 닫기</button></div>';
+  document.body.appendChild(w);w.addEventListener('click',function(e){var b=e.target.closest('[data-c]');if(!b)return;var c=b.dataset.c;
+    if(c==='m')return copy(supMsg(o),'안내 문구를 복사했어요. 카톡에 붙여 넣어 주세요');if(c==='l')return copy(o.link,'앱 주소를 복사했어요. 안내 문구 다음에 따로 보내 주세요');if(c==='a')return copy(o.admin,'대의원 코드를 복사했어요');if(c==='g')return copy(o.gate,'입장 코드를 복사했어요');
+    w.remove();admDraw()})}
+function supForm(id,isNew){var d=isNew?null:supRow(id),f=$('#supF_'+(isNew?'_new':id));if(!f)return;if(f.innerHTML){f.innerHTML='';return}
+  f.innerHTML=(isNew?fld('선거구 번호','supI','',{ph:'예: 9 (영문 소문자·숫자 1~12자)',max:12}):'')+fld('선거구 이름','supN'+(isNew?'_new':'_'+id),d&&d.open?d.name:'',{ph:'예: '+(isNew?'9':id)+'선거구',max:30})+fld('인원수 (자리 수, 0이면 제한 없음)','supC'+(isNew?'_new':'_'+id),d&&d.open?d.cap:'',{type:'number',max:5})+
+   '<div class="row" style="margin-top:10px"><button class="btn gray" data-act="supCancel" data-id="'+esc(isNew?'_new':id)+'">취소</button><button class="btn" data-act="supSave" data-id="'+esc(isNew?'_new':id)+'">저장</button></div>'}
+var V31_ACT={supLink:1,supEdit:1,supNew:1,supCancel:1,supSave:1,supAdm:1,supGate:1};
+function v31Act(b,a){var id=b.dataset.id||'';
+  if(a==='supLink'){var d=supRow(id);if(d)copy(d.link,(d.name||id+'선거구')+' 앱 주소를 복사했어요');return}
+  if(a==='supEdit')return supForm(id,false);
+  if(a==='supNew')return supForm('',true);
+  if(a==='supCancel'){var f=$('#supF_'+id);if(f)f.innerHTML='';return}
+  if(a==='supSave'){var nw=id==='_new',t=nw?v$('supI').toLowerCase().replace(/\s+/g,''):id,cap=v$('supC'+(nw?'_new':'_'+id)),n=Number(cap),name=v$('supN'+(nw?'_new':'_'+id));
+    if(!/^[a-z0-9_-]{1,12}$/.test(t))return toast('선거구 번호는 영문 소문자·숫자 1~12자로 적어 주세요');
+    if(cap===''||!(n>=0&&n<=5000)||Math.round(n)!==n)return toast('인원수는 0~5000 사이 숫자로 적어 주세요');
+    var ex=supRow(t);if(nw&&ex&&ex.open)return toast(t+'선거구는 이미 열려 있어요. 목록에서 「이름·인원수」를 눌러 주세요');
+    return admDo(b,'superSave',{target:t,name:name,cap:n,_new:!(ex&&ex.open)},function(r){return r.created?(r.row.name+'을 열었어요. 코드를 옮겨 적어 주세요'):'저장했어요: '+r.row.name+' · 인원수 '+(r.row.cap?r.row.cap+'명':'제한 없음')},
+      function(r){if(t==='8'&&r.row)applyDist(r.row.name);if(r.created)supCard({name:r.row.name,link:r.link,admin:r.admin,gate:r.gate});else admDraw()})}
+  if(a==='supAdm')return admDo(b,'superResetAdmin',{target:id},function(r){return r.name+' 대의원 코드를 새로 발급했어요'},function(r){supCard({name:r.name,link:r.link,admin:r.admin})});
+  if(a==='supGate')return admDo(b,'superResetGate',{target:id},function(r){return r.name+' 입장 코드를 새로 발급했어요'},function(r){supCard({name:r.name,link:r.link,gate:r.gate})})}
+var _v31C=admClick;admClick=function(e){var b=e.target.closest('[data-act]');if(b&&V31_ACT[b.dataset.act]&&b.closest('#adm')){e.preventDefault();if(!SUPER)return;return v31Act(b,b.dataset.act)}return _v31C(e)};
 /* PASTE-PARSER-BEGIN: 붙여 넣은 글에서 일정 찾기 (규칙 기반 · 휴대폰 안에서만 · 바깥 호출 없음 · 글에 없는 건 비워 둠) */
 function pasteParse(text,today){
   var tp=String(today||'').slice(0,10).split('-'),TY=+tp[0],TM=+tp[1],TD=+tp[2];if(!TY||!TM||!TD)return [];
