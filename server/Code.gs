@@ -3517,20 +3517,22 @@ function aiParseEvents_(a) {
   if (img) parts.push({ inlineData: { mimeType: mime, data: img.replace(/^data:[^,]*,/, '') } });
   else parts.push({ text: '--- 붙여 넣은 글 시작 ---\n' + text + '\n--- 붙여 넣은 글 끝 ---' });
   var g = gemPost_(key, { contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: AIEV_SCHEMA, temperature: 0 } });
-  if (g.code !== 200) { var w = gemWhy_(g); return { mode: 'fallback', reason: w.reason, detail: w.detail, code: g.code || 0, tried: (g.tried || []).length }; }
+  if (g.code !== 200) { var w = gemWhy_(g); return { mode: 'fallback', reason: w.reason, detail: w.detail, code: g.code || 0, tried: (g.tried || []).length, att: g.att || [], ms: g.ms || 0 }; }
   var json = null;
   try { json = JSON.parse(String(g.resp.getContentText() || '')); } catch (e) {}
   var cand = json && json.candidates && json.candidates[0];
   if (!cand || !cand.content || !cand.content.parts) return { mode: 'fallback', reason: 'error', detail: 'AI가 내용을 돌려주지 않았어요' };
   var out = cand.content.parts.filter(function (q) { return q && !q.thought; }).map(function (q) { return q && q.text ? String(q.text) : ''; }).join('').replace(/^\s*\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60\s*$/, '');
-  try { var res = aiEvClean_(JSON.parse(out)); res.model = g.model; return res; } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI 답을 읽지 못했어요' }; }
+  try { var res = aiEvClean_(JSON.parse(out)); res.model = g.model; res.att = g.att || []; res.ms = g.ms || 0; return res; } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI 답을 읽지 못했어요' }; }
 }
 
 // ==============================================================
 //  v25 Gemini 모델 고르기: 구글이 모델을 내리거나 이름을 바꿔도(404) 무료로 쓸 수 있는 다음 모델로 한 번 더 시도해요.
 //  잘 된 모델 이름만 스크립트 속성 gemModel 에 적어 둬요 (키가 아니라 비밀이 아님). 키는 머리글로만 보내요.
 // ==============================================================
-var GEM_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
+// v26: 사진 일정 정리는 빠른 lite 모델이 먼저 (라이브에서 3.1-flash-lite가 사진을 7초 안에 정확히 읽음). 큰 모델은 뒤에
+var GEM_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+var GEM_BUDGET_MS = 25000;
 var GEM_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 function gemErrText_(resp) { try { var j = JSON.parse(String(resp.getContentText() || '')); var e = (j && j.error) || {}; return String(e.status || '') + ' ' + String(e.message || '') + ' ' + JSON.stringify(e.details || ''); } catch (x) { return ''; } }
 function gemSkip_(code, et) {   // 이 모델은 못 쓰니 다음 모델로 (모델 없음·지원 안 함·무료 한도 0)
@@ -3554,29 +3556,34 @@ function gemFind_(key, tried) {   // 내 키로 쓸 수 있는 flash 모델 목�
 }
 // body: generateContent 요청. 돌려주는 값: { resp, code, model, et, tried } (resp 는 마지막 응답, 연결 실패면 null)
 function gemPost_(key, body) {
-  var p = PropertiesService.getScriptProperties(), saved = str_(p.getProperty('gemModel')).split('|')[0];
-  var list = [saved, str_(NOTICE.model).replace(/^models\//, '')].concat(GEM_MODELS).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
-  var tried = [], found = false, last = { resp: null, code: 0, model: '', et: '' }, noSchema = false;
+  // v26: 시간 관리. 한 번 부를 때 모델을 여러 개 시도해도 전체가 화면 기다림(90초)·Apps Script 한도 안에 끝나게
+  //      새 시도는 시작 후 GEM_BUDGET_MS 안에서만 하고, 연결이 끊기거나 늦어 예외가 나도 다음 모델로 넘어가요.
+  var t0 = Date.now(), p = PropertiesService.getScriptProperties(), saved = str_(p.getProperty('gemModel')).split('|')[0];
+  var list = [saved].concat(GEM_MODELS, [str_(NOTICE.model).replace(/^models\//, '')]).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
+  var tried = [], att = [], found = false, last = { resp: null, code: 0, model: '', et: '' }, noSchema = false;
   for (var n = 0; n < 6 && list.length; n++) {
-    var model = list.shift(), b = body;
+    if (n > 0 && Date.now() - t0 > GEM_BUDGET_MS) { last.et = last.et || 'budget'; att.push({ m: '-', c: 'time' }); break; }
+    var model = list.shift(), b = body, s0 = Date.now();
     if (noSchema && b.generationConfig && b.generationConfig.responseSchema) { b = JSON.parse(JSON.stringify(body)); delete b.generationConfig.responseSchema; }
-    var resp;
+    var resp = null;
     try { resp = UrlFetchApp.fetch(GEM_URL + '/' + encodeURIComponent(model) + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(b), muteHttpExceptions: true }); }
-    catch (e) { last = { resp: null, code: 0, model: model, et: 'net' }; break; }
+    catch (e) { tried.push(model); att.push({ m: model, c: 'net', s: Math.round((Date.now() - s0) / 100) / 10 }); last = { resp: null, code: 0, model: model, et: 'net' }; continue; }
     var code = resp.getResponseCode(), et = code === 200 ? '' : gemErrText_(resp);
-    tried.push(model); last = { resp: resp, code: code, model: model, et: et };
+    tried.push(model); att.push({ m: model, c: code, s: Math.round((Date.now() - s0) / 100) / 10 });
+    last = { resp: resp, code: code, model: model, et: et };
     if (code === 200) { if (model !== saved) p.setProperty('gemModel', model + '|' + today_()); break; }
     if (code === 400 && !noSchema && /responseSchema|response_schema|schema|Unknown name|Invalid JSON payload/i.test(et) && !/API_KEY|API key/i.test(et)) { noSchema = true; list.unshift(model); tried.pop(); continue; }
-    if (!gemSkip_(code, et) && code < 500) break;   // 500·503(모델이 붐빔)도 다음 모델로 한 번 더
+    if (!gemSkip_(code, et) && code < 500) break;   // 404·무료 한도 0·500/503(붐빔)은 다음 모델로
     if (model === saved) p.deleteProperty('gemModel');
     if (!list.length && !found) { found = true; list = gemFind_(key, tried); }
   }
-  last.tried = tried;
+  last.tried = tried; last.att = att; last.ms = Date.now() - t0;
   return last;
 }
 // 실패를 짧은 이유로 (키 값·구글 원문은 돌려주지 않아요)
 function gemWhy_(g) {
   var c = g.code, et = g.et || '';
+  if (g.et === 'budget') return { reason: 'slow', detail: 'AI 응답이 너무 늦어요' };
   if (!g.resp) return { reason: 'net', detail: 'AI 서버에 연결하지 못했어요' };
   if (c === 401 || c === 403 || (c === 400 && /API_KEY|API key/i.test(et))) return { reason: 'key', detail: 'AI 키가 맞지 않거나 막혔어요' };
   if (c === 429) return { reason: 'quota', detail: 'AI 무료 사용량을 다 썼어요' };
