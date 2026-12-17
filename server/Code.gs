@@ -157,7 +157,7 @@ function doGet() {
 // ==============================================================
 // 화면은 text/plain으로 {fn, args}를 보내고 {ok, data | error}를 받습니다. 아래 목록에 있는 함수만 부를 수 있습니다.
 var WRITES = { submitGrievance: 1, submitIssue: 1, likeIssue: 1, addComment: 1, reportComment: 1, clearTest: 1 };
-var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet', 'mealList', 'mealImg', 'prodList', 'prodImg', 'photoOcr'];
+var ADM_READS = ['logout', 'appData', 'admCode', 'stats', 'grievList', 'issueList', 'commentList', 'rows', 'blocks', 'noticeRead', 'seatList', 'waitList', 'pushSub', 'pushUnsub', 'testModeGet', 'mealList', 'mealImg', 'prodList', 'prodImg', 'photoOcr', 'aiParseEvents'];
 function doPost(e) {
   var out;
   _TM = false;
@@ -2279,6 +2279,7 @@ function admActions_() {
     mealUpload: function (a) { return mealUpload_(a); },
     mealOff: function (a) { return mealOff_(a); },
     photoOcr: function (a) { return photoOcr_(a); },
+    aiParseEvents: function (a) { return aiParseEvents_(a); },
     mealImg: function (a) { return mealImg_(a.k); },
     // ----- 주간생산계획 -----
     prodList: function () { return prodList_(); },
@@ -3422,4 +3423,114 @@ function photoOcr_(a) {
   }
   if (why) return { ok: false, why: why };
   return { ok: true, text: text.slice(0, PHOTO_OCR.maxText) };
+}
+
+
+// ==============================================================
+//  v24 앱 안 「글 붙여넣고 일정 만들기」·「사진 올리고 일정 만들기」: Gemini 무료 키로 문맥 정리
+//  글이나 사진(휴대폰에서 줄인 JPEG base64)을 받아 Gemini에게 한 번 보내고, 정리된 일정 초안만 돌려줘요.
+//  사진은 드라이브·시트·속성 어디에도 저장하지 않아요. 키는 머리글로만 보내고 기록·응답에 남기지 않아요.
+//  키가 없거나 무료 한도·오류면 { mode: 'fallback', reason } 를 돌려주고, 화면은 기존 규칙(휴대폰 안)으로 찾아요.
+// ==============================================================
+var AIEV = { per10m: 30, perDay: 80, maxText: 6000, maxB64: 2800000, maxItems: 30 };
+var AIEV_KINDS = ['공동연차', '행사', '회의', '교육', '기타'];   // 앱 일정 「종류」 고르기 칸과 같은 목록 (index.html KIND_OPTS.event)
+var AIEV_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    plan: { type: 'BOOLEAN' },
+    lines: { type: 'ARRAY', items: { type: 'STRING' } },
+    items: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+      title: { type: 'STRING' }, kind: { type: 'STRING' }, date: { type: 'STRING' }, end: { type: 'STRING' },
+      time: { type: 'STRING' }, place: { type: 'STRING' }, note: { type: 'STRING' }, line: { type: 'STRING' }, warn: { type: 'STRING' } },
+      required: ['title', 'kind', 'date'] } }
+  },
+  required: ['plan', 'lines', 'items']
+};
+var AIEV_WD = '일월화수목금토';
+function aiEvDay_(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+function aiEvIso_(d) { return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2); }
+function aiEvPrompt_(isImg) {
+  var today = today_(), t0 = aiEvDay_(today), cal = [];
+  for (var i = -7; i <= 27; i++) { var d = new Date(t0.getTime() + i * 864e5); cal.push(aiEvIso_(d) + '(' + AIEV_WD.charAt(d.getUTCDay()) + ')'); }
+  return [
+    '너는 충주2공장 노동조합 8선거구 소통창구 앱의 일정 정리 도우미야. ' + (isImg ? '아래 사진' : '아래 글') + '을 읽고 앱 달력에 올릴 일정 초안을 JSON으로만 답해.',
+    '오늘은 ' + today + '(' + AIEV_WD.charAt(t0.getUTCDay()) + '요일, 한국 시간)이야. 한 주는 월요일에 시작해.',
+    '날짜 계산표(지난주~4주 뒤): ' + cal.join(' '),
+    '1. 먼저 전체 문맥을 파악해: 카톡 공지, 회사 안내문, 노조 일정, 식사·커피차·간식 안내, 또는 주간생산계획 표인지.',
+    '2. "내일", "모레", "이번 주 금요일", "다음 주 월~수" 같은 말은 위 계산표로 정확한 YYYY-MM-DD로 바꿔. 연도가 없으면 오늘 기준 앞뒤 6개월 안에 드는 연도로 골라.',
+    '3. date·end는 반드시 달력에 있는 날짜(YYYY-MM-DD). 2월 31일처럼 없는 날짜면 date를 비우고 warn에 "날짜를 확인해 주세요"라고 적어. 하루짜리면 end는 빈 문자열. 기간이면 end에 마지막 날.',
+    '4. title은 그 일정을 한눈에 알 수 있는 자연스럽고 짧은 한국어(20자 안팎). 머리말·이모지·괄호 장식·"안내드립니다" 같은 인사말은 빼고 핵심만. note는 꼭 필요한 정보만 짧게(대상, 준비물 등). 글에 없는 내용은 지어내지 마.',
+    '5. 사람 이름, 전화번호, 사번 같은 개인 정보는 옮기지 마. "' + AIEV_NO + '"라는 말은 쓰지 말고 조합원, 모두, 선거구로 바꿔 써.',
+    '6. kind는 반드시 다음 중 하나: ' + AIEV_KINDS.join(', ') + '. 연차·휴무 일괄 사용=공동연차, 송년회·체육대회·커피차·식사·행사=행사, 협의회·대의원대회·간담회·회의=회의, 안전교육·교육·설명회=교육, 그 밖=기타.',
+    '7. time은 24시간 HH:MM 또는 HH:MM~HH:MM, 없으면 빈 문자열. place는 장소, 없으면 빈 문자열.',
+    '8. 주간생산계획 표(날짜별·라인별 제품 생산 계획)라면 plan=true. lines에 표에 나온 라인 이름(예: "병", "CAN 1", "CAN 2", "PET")을 표 순서대로. items는 날짜·라인마다 하나: title="생산계획", kind="기타", line=라인 이름,',
+    '   note는 제품마다 정확히 한 줄 "M/D 제품명 규격 입수 용도 N병 / N상자" (예: "12/14 클라우드 생 500ml 20입 내수 120,000병 / 6,000상자"). 작업 시간, 교대 시간, CIP, 세척, 교육 줄은 넣지 마. 수량을 못 읽으면 그 칸은 빼고 적어.',
+    '9. 주간생산계획 표가 아니면 plan=false, lines=[], line은 빈 문자열.',
+    '10. 일정이 하나도 없으면 items=[]. 같은 일정은 한 번만. 최대 ' + AIEV.maxItems + '개.'
+  ].join('\n');
+}
+function aiEvDate_(v) {
+  var s = str_(v), m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (!m) return null;
+  var y = +m[1], mo = +m[2], d = +m[3], t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return aiEvIso_(t);
+}
+var AIEV_NO = '\uB3D9\uB8CC';   // 앱에서 쓰지 않는 낱말 (조합원·모두·선거구로 바꿈)
+function aiEvWord_(s) { return str_(s).split(AIEV_NO).join('조합원'); }
+function aiEvClean_(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('not an object');
+  var plan = o.plan === true, today = today_(), tday = aiEvDay_(today).getTime();
+  var one = function (v, n) { return aiEvWord_(str_(v).replace(/\s*\n\s*/g, ' ')).slice(0, n); };
+  var lines = (Array.isArray(o.lines) ? o.lines : []).map(function (x) { return one(x, 12); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 8);
+  if (!plan) lines = [];
+  var items = (Array.isArray(o.items) ? o.items : []).filter(function (x) { return x && typeof x === 'object'; }).slice(0, AIEV.maxItems).map(function (x) {
+    var warn = one(x.warn, 80), rawD = str_(x.date), rawE = str_(x.end), date = aiEvDate_(rawD), end = aiEvDate_(rawE);
+    if (!date) { if (rawD) warn = warn || '날짜(' + rawD.slice(0, 12) + ')가 달력에 없어요. 날짜를 확인해 주세요'; date = ''; }
+    if (rawE && !end) warn = warn || '끝나는 날(' + rawE.slice(0, 12) + ')이 달력에 없어요. 확인해 주세요';
+    if (!end || end === date || (date && end < date)) end = '';
+    if (date && !warn && Math.abs(aiEvDay_(date).getTime() - tday) > 200 * 864e5) warn = '연도를 한 번 확인해 주세요';
+    var kind = one(x.kind, 10); if (AIEV_KINDS.indexOf(kind) < 0) kind = '기타';
+    var note = aiEvWord_(str_(x.note)).split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(function (l) {
+      return l && !(plan && (/CIP|세척|교육/i.test(l) || /\d{1,2}\s*:\s*\d{2}/.test(l)));
+    }).join(plan ? '\n' : ' ').slice(0, 300);
+    var line = plan ? one(x.line, 12) : '';
+    if (plan && line && lines.indexOf(line) < 0) lines.push(line);
+    return { title: one(x.title, 100) || (plan ? '생산계획' : ''), kind: kind, date: date, end: end, time: one(x.time, 40), place: one(x.place, 80), note: note, line: line, warn: warn };
+  }).filter(function (x) { return x.title && (x.date || x.warn); });
+  return { mode: 'ai', plan: plan && items.length > 0, lines: plan ? lines : [], items: items };
+}
+function aiParseEvents_(a) {
+  a = a || {};
+  var text = str_(a.text).slice(0, AIEV.maxText), img = str_(a.image), mime = str_(a.mimeType) || 'image/jpeg';
+  if (!text && !img) return { mode: 'fallback', reason: 'error', detail: '읽을 글이나 사진이 없어요' };
+  if (img) {
+    if (img.length > AIEV.maxB64 || !/^[A-Za-z0-9+/=]+$/.test(img)) return { mode: 'fallback', reason: 'error', detail: '사진이 너무 크거나 깨졌어요' };
+    if (['image/jpeg', 'image/png', 'image/webp'].indexOf(mime) < 0) mime = 'image/jpeg';
+  }
+  var key = geminiKey_();
+  if (!key) return { mode: 'fallback', reason: 'no_key' };
+  try { throttle_('adm_aiev', AIEV.per10m); } catch (e) { return { mode: 'fallback', reason: 'quota', detail: '잠깐 사이에 많이 읽었어요. 10분 뒤 다시 해 주세요' }; }
+  var p = admProps_(), dk = 'aiDay_' + today_(), used = Number(p.getProperty(dk) || 0);
+  if (used >= AIEV.perDay) return { mode: 'fallback', reason: 'quota', detail: '오늘 AI 정리를 많이 했어요 (무료 한도 보호)' };
+  p.setProperty(dk, String(used + 1));
+  var parts = [{ text: aiEvPrompt_(!!img) }];
+  if (img) parts.push({ inline_data: { mime_type: mime, data: img } });
+  else parts.push({ text: '--- 붙여 넣은 글 시작 ---\n' + text + '\n--- 붙여 넣은 글 끝 ---' });
+  var model = str_(NOTICE.model).replace(/^models\//, ''), resp;
+  try {
+    resp = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, muteHttpExceptions: true,
+      payload: JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: AIEV_SCHEMA, temperature: 0 } }) });
+  } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI에 연결하지 못했어요' }; }
+  var code = resp.getResponseCode(), json = null;
+  try { json = JSON.parse(String(resp.getContentText() || '')); } catch (e) {}
+  if (code === 429) return { mode: 'fallback', reason: 'quota', detail: 'AI 무료 사용량을 다 썼어요. 잠시 뒤 다시 해 주세요' };
+  if (code === 401 || code === 403 || code === 400 && /API_KEY|API key/i.test(JSON.stringify((json && json.error) || '')))
+    return { mode: 'fallback', reason: 'error', detail: 'AI 키가 맞지 않아요. 시트 「설정」 ' + CELL.GEMINI_KEY + ' 칸의 키를 확인해 주세요' };
+  if (code !== 200) return { mode: 'fallback', reason: 'error', detail: 'AI가 지금 답하지 않아요 (' + code + ')' };
+  var cand = json && json.candidates && json.candidates[0];
+  if (!cand || !cand.content || !cand.content.parts) return { mode: 'fallback', reason: 'error', detail: 'AI가 내용을 돌려주지 않았어요' };
+  var out = cand.content.parts.map(function (q) { return q && q.text ? String(q.text) : ''; }).join('').replace(/^\s*\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60\s*$/, '');
+  try { return aiEvClean_(JSON.parse(out)); } catch (e) { return { mode: 'fallback', reason: 'error', detail: 'AI 답을 읽지 못했어요' }; }
 }

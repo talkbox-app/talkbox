@@ -258,6 +258,7 @@ button.ak,.sect .ak,.cm .ak,.ak{color:var(--am)!important}.ak .shd,.hidtag .shd{
 .mdl{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(16px + env(safe-area-inset-bottom));animation:mdlIn .15s ease-out}
 .mdl .box{width:100%;max-width:420px;background:var(--bg);color:var(--ink);border-radius:24px;padding:28px 22px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .mdl h2{font-size:21px;font-weight:700;line-height:1.35;margin:0 0 10px}.mdl p{font-size:16px;line-height:1.6;color:var(--sub);margin:0 0 22px}
+.aibadge{margin:8px 0 4px;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.55;background:var(--soft);color:var(--sub)}.aibadge.ok{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--am)}.phkd{margin:2px 0 0;font-size:13px}
 .mdl .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mdl .btn{min-height:56px}.mdl .btn.red{background:var(--red);color:#fff}
 @keyframes mdlIn{from{opacity:0}to{opacity:1}}
 .gate .flow{padding-top:calc(72px + env(safe-area-inset-top))}
@@ -1479,7 +1480,7 @@ var _sg=showGate;showGate=function(a,b){_sg(a,b);var g=$('#gate');if(g&&!g.query
 
 
 /* ===== 대의원 모드: 데이터를 바꾸는 모든 조작은 확인 팝업(취소 / ✓ 확인)을 거쳐야 서버로 가요 ===== */
-var ADM_R={photoOcr:1,pushSub:1,pushUnsub:1,waitList:1,logout:1,appData:1,admCode:1,stats:1,grievList:1,issueList:1,commentList:1,rows:1,blocks:1,noticeRead:1,seatList:1};
+var ADM_R={aiParseEvents:1,photoOcr:1,pushSub:1,pushUnsub:1,waitList:1,logout:1,appData:1,admCode:1,stats:1,grievList:1,issueList:1,commentList:1,rows:1,blocks:1,noticeRead:1,seatList:1};
 function ok1(){return Promise.resolve(true)}
 function snip(s,n){s=String(s||'').replace(/\s+/g,' ').trim();n=n||24;return s.length>n?s.slice(0,n)+'…':s}
 function iT(id){id=String(id||'').toUpperCase();var i=issueById(id)||(AD.i||[]).filter(function(x){return x.id===id})[0];return id+(i?' 「'+snip(i.title)+'」':'')}
@@ -1641,33 +1642,44 @@ function pasteParse(text,today){
    카톡 공지 같은 글을 붙여 넣으면 휴대폰 안에서 규칙으로 날짜·시간·장소를 찾아 초안을 보여 줘요. 바깥 서비스는 부르지 않아요.
    고친 뒤 「취소 / ✓ 확인」을 눌러야 기존 일정 저장(rowSave)으로 하나씩 올라가요. 테스트 모드면 테스트 탭으로 가요. */
 var PS={txt:'',items:null};
+
+/* v24 AI 정리 상태 띠: AI가 정리했는지, 기본 규칙으로 찾았는지 솔직하게 */
+var AI_FB={no_key:'AI 키가 아직 설정되지 않아 기본 규칙으로 찾았어요. 시트 「설정」 B8에 무료 Gemini 키를 넣으면 AI가 문맥까지 정리해요.',quota:'AI 무료 사용량이 잠시 찼어요. 이번엔 기본 규칙으로 찾았어요.',error:'AI가 지금 답하지 않아 기본 규칙으로 찾았어요.',none:'AI가 일정을 찾지 못해 기본 규칙으로 찾았어요.'};
+function aiWhy(r){var k=r&&r.mode==='fallback'?(AI_FB[r.reason]?r.reason:'error'):'none';return {ok:0,k:k,msg:AI_FB[k]}}
+function aiBadge(s){if(!s)return '';return s.ok?'<p class="aibadge ok" role="status">✨ AI가 문맥에 맞게 정리했어요 · 올리기 전에 고칠 수 있어요</p>':'<p class="aibadge fb" role="status" data-k="'+esc(s.k||'')+'">ℹ️ '+esc(s.msg||'')+'</p>'}
+function psNoteAll(x){return [psNote(x),String(x.note||'').replace(/\s*\n\s*/g,' ').trim()].filter(Boolean).join(' · ').slice(0,300)}
+var PS_SEQ=0;
+function psLocal(note){var r=pasteParse(PS.txt,TODAY);if(!r.length){PS.ai=null;psDraw();return toast('글에서 날짜를 찾지 못했어요. 「12월 20일」처럼 날짜가 들어 있는지 봐 주세요. 「+ 일정」으로 직접 쓸 수도 있어요')}PS.items=r;PS.ai=note;psDraw()}
+function psAi(){var seq=++PS_SEQ;PS.busy=true;PS.ai=null;psDraw();
+  return admApi0('aiParseEvents',{text:PS.txt},true).then(function(r){if(seq!==PS_SEQ||!PS.busy)return;PS.busy=false;
+    if(r&&r.mode==='ai'&&r.items&&r.items.length){PS.items=r.items.slice(0,30).map(function(x){return {title:String(x.title||''),kind:String(x.kind||''),date:String(x.date||''),end:String(x.end||''),time:String(x.time||''),place:String(x.place||''),note:String(x.note||''),warn:String(x.warn||'')}});PS.ai={ok:1};return psDraw()}
+    psLocal(aiWhy(r))},function(e){if(seq!==PS_SEQ||!PS.busy)return;PS.busy=false;var m=e&&e.message||'';if(m==='ADM_NEED'){psDraw();return admErr(e)}psLocal(aiWhy({mode:'fallback',reason:'error'}))})}
 function psBtn(){return '<button type="button" class="ak admx" data-psgo="1">'+I.shield+'<span>글 붙여넣고 일정 만들기</span></button>'}
 function psNote(x){return [x.time?'시간 '+x.time:'',x.place?'장소 '+x.place:''].filter(Boolean).join(' · ')}
-function psSync(){(PS.items||[]).forEach(function(x,i){if(!document.getElementById('ps_t'+i))return;x.title=v$('ps_t'+i);x.date=v$('ps_d'+i);x.end=v$('ps_e'+i);x.time=v$('ps_h'+i);x.place=v$('ps_p'+i);if(document.getElementById('ps_k'+i))x.kind=v$('ps_k'+i)})}
+function psSync(){(PS.items||[]).forEach(function(x,i){if(!document.getElementById('ps_t'+i))return;x.title=v$('ps_t'+i);x.date=v$('ps_d'+i);x.end=v$('ps_e'+i);x.time=v$('ps_h'+i);x.place=v$('ps_p'+i);if(document.getElementById('ps_n'+i))x.note=v$('ps_n'+i);if(document.getElementById('ps_k'+i))x.kind=v$('ps_k'+i)})}
 function psDraw(){var it=PS.items;
-  if(!it)return aB('<h3 class="ah">글 붙여넣고 일정 만들기</h3><p class="meta">카톡 공지나 안내문을 그대로 붙여 넣으면 날짜·시간·장소를 찾아 일정 초안을 만들어요. 휴대폰 안에서만 읽고, 확인을 누르기 전에는 아무것도 올라가지 않아요.</p>'+
-    fld('붙여 넣을 글','psTxt',PS.txt,{area:1,h:220,max:6000})+'<button class="btn" data-act="psRead" style="margin-top:16px;min-height:52px">일정 찾기</button><div style="height:60px"></div>');
-  aB('<h3 class="ah">찾은 일정 '+it.length+'개</h3><p class="meta">고칠 건 고치고, 필요 없는 건 빼 주세요. 비어 있는 칸은 글에 없던 내용이에요.</p>'+it.map(function(x,i){
+  if(!it)return aB('<h3 class="ah">글 붙여넣고 일정 만들기</h3><p class="meta">카톡 공지나 안내문을 그대로 붙여 넣으면 AI(구글 Gemini 무료)가 문맥을 읽고 날짜·제목·종류·메모를 정리해 일정 초안을 만들어요. 글은 정리할 때만 보내고 어디에도 저장하지 않아요. 확인을 누르기 전에는 아무것도 올라가지 않아요.</p>'+
+    fld('붙여 넣을 글','psTxt',PS.txt,{area:1,h:220,max:6000})+'<button class="btn" data-act="psRead" style="margin-top:16px;min-height:52px"'+(PS.busy?' disabled aria-busy="true"':'')+'>'+(PS.busy?'AI가 문맥을 읽고 일정을 정리하는 중…':'일정 찾기')+'</button><p class="meta" id="psMsg" role="status" style="margin-top:10px;min-height:22px">'+(PS.busy?'잠시만 기다려 주세요. 확인을 누르기 전에는 아무것도 올라가지 않아요.':'')+'</p><div style="height:60px"></div>');
+  aB('<h3 class="ah">찾은 일정 '+it.length+'개</h3>'+aiBadge(PS.ai)+'<p class="meta">고칠 건 고치고, 필요 없는 건 빼 주세요. 비어 있는 칸은 글에 없던 내용이에요.</p>'+it.map(function(x,i){
     return '<div class="acard" data-psi="'+i+'" style="margin-top:12px"><div class="arow"><b>'+(i+1)+'번째 일정</b><button type="button" class="btn gray" data-act="psDel" data-i="'+i+'" style="margin-left:auto;width:auto;min-height:40px;padding:0 14px">빼기</button></div>'+
       (x.warn?'<p class="awarn">⚠ '+esc(x.warn)+'</p>':'')+fld('일정 이름','ps_t'+i,x.title,{max:100})+fldS('종류','ps_k'+i,x.kind||'','event')+fldD('날짜','ps_d'+i,x.date,{req:1})+fldD('끝나는 날 (하루면 비움)','ps_e'+i,x.end)+
-      fld('시간','ps_h'+i,x.time,{ph:'예: 14:00~16:00',max:40})+fld('장소','ps_p'+i,x.place,{max:80})+'</div>'}).join('')+
+      fld('시간','ps_h'+i,x.time,{ph:'예: 14:00~16:00',max:40})+fld('장소','ps_p'+i,x.place,{max:80})+fld('메모','ps_n'+i,x.note||'',{area:1,h:72,max:200})+'</div>'}).join('')+
     '<button class="btn" data-act="psSave" style="margin-top:16px;min-height:52px">일정 '+it.length+'개 올리기</button><button class="btn gray" data-act="psBack" style="margin-top:8px">글 다시 붙여넣기</button><div style="height:60px"></div>')}
-function psSave(b){psSync();var it=PS.items||[];if(!it.length)return;
+function psSave(b){if(PS.saving||(b&&b.disabled))return;psSync();var it=PS.items||[];if(!it.length)return;
   for(var i=0;i<it.length;i++){var x=it[i];if(!x.title)return toast((i+1)+'번째 일정의 이름을 적어 주세요');if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return toast((i+1)+'번째 일정의 날짜를 골라 주세요');if(x.end&&!/^\d{4}-\d{2}-\d{2}$/.test(x.end))return toast((i+1)+'번째 일정의 끝나는 날을 달력에서 골라 주세요');if(x.end&&x.end<x.date)return toast((i+1)+'번째 일정의 끝나는 날이 날짜보다 앞이에요')}
-  var names=it.slice(0,4).map(function(x){return korD(x.date,1)+' '+x.title}).join(' · ')+(it.length>4?' 외 '+(it.length-4)+'개':'');
+  PS.saving=true;var names=it.slice(0,4).map(function(x){return korD(x.date,1)+' '+x.title}).join(' · ')+(it.length>4?' 외 '+(it.length-4)+'개':'');
   return admAsk({t:'일정 '+it.length+'개를 올릴까요?',b:(tmOn()?'[테스트 모드] 테스트 탭에만 저장되고 조합원에게는 보이지 않아요. ':'조합원 일정 화면에 바로 보여요. 알림에는 내용이 나오지 않아요. ')+names}).then(function(ok){
-    if(!ok)return toast('취소했어요. 아무것도 올라가지 않았어요');busy(b,true,'올리는 중');var done=0,tm=tmOn();
+    if(!ok){PS.saving=false;return toast('취소했어요. 아무것도 올라가지 않았어요')}busy(b,true,'올리는 중');var done=0,tm=tmOn();
     var step=function(){if(!it.length){busy(b,false);PS={txt:'',items:null};admSheetClose();toast((tm?'테스트 탭에 ':'')+'일정 '+done+'개를 올렸어요');return admLoad().then(null,admErr)}
-      var x=it[0];return admApi0('rowSave',{tab:'event',row:0,v:{title:x.title,kind:x.kind||'',date:x.date,end:x.end||'',note:psNote(x),show:'공개'}}).then(function(){it.shift();done++;return step()},function(e){
-        busy(b,false);psDraw();var m=e&&e.message||'';if(m==='ADM_TM'||m==='ADM_NEED')return admErr(e);toast((done?done+'개는 올렸어요. ':'')+'남은 '+it.length+'개는 못 올렸어요: '+m);if(done)admLoad().then(null,function(){})})};
+      var x=it[0];return admApi0('rowSave',{tab:'event',row:0,v:{title:x.title,kind:x.kind||'',date:x.date,end:x.end||'',note:psNoteAll(x),show:'공개'}}).then(function(){it.shift();done++;return step()},function(e){
+        busy(b,false);PS.saving=false;psDraw();var m=e&&e.message||'';if(m==='ADM_TM'||m==='ADM_NEED')return admErr(e);toast((done?done+'개는 올렸어요. ':'')+'남은 '+it.length+'개는 못 올렸어요: '+m);if(done)admLoad().then(null,function(){})})};
     return step()})}
 document.addEventListener('click',function(e){if(!ADM)return;var b=e.target.closest('[data-psgo],[data-act^="ps"]');if(!b)return;e.preventDefault();e.stopPropagation();
   if(b.dataset.psgo){PS={txt:'',items:null};if(AD.mode==='sheet'){AD.row=null;return psDraw()}return admSheet(psDraw)}
   var a=b.dataset.act;
-  if(a==='psRead'){PS.txt=v$('psTxt');if(PS.txt.length<4)return toast('붙여 넣을 글을 넣어 주세요');var r=pasteParse(PS.txt,TODAY);
-    if(!r.length)return toast('글에서 날짜를 찾지 못했어요. 「12월 20일」처럼 날짜가 들어 있는지 봐 주세요. 「+ 일정」으로 직접 쓸 수도 있어요');PS.items=r;return psDraw()}
+  if(a==='psRead'){if(PS.busy)return;PS.txt=v$('psTxt');if(PS.txt.length<4)return toast('붙여 넣을 글을 넣어 주세요');return psAi()}
   if(a==='psDel'){psSync();PS.items.splice(+b.dataset.i,1);if(!PS.items.length){PS.items=null;toast('모두 뺐어요. 글을 다시 붙여 넣을 수 있어요')}return psDraw()}
-  if(a==='psBack'){PS.items=null;return psDraw()}
+  if(a==='psBack'){PS.items=null;PS.ai=null;return psDraw()}
   if(a==='psSave')return psSave(b)},true);
 var _psC=drawCal;drawCal=function(){_psC();if(!ADM)return;var l=$('#upList'),s=l&&l.previousElementSibling;if(s&&l.parentNode&&!l.parentNode.querySelector('[data-psgo]')){var d=document.createElement('div');d.className='psrow admx';d.innerHTML=phPair(psBtn().replace('class="ak admx"','class="ak wide admx"'));l.parentNode.insertBefore(d,l)}};
 var _psR=admRowOne;admRowOne=function(tab,r){_psR(tab,r);if(tab!=='event'||r.row)return;var bb=$('#admB');if(!bb||bb.querySelector('[data-psgo]'))return;var d=document.createElement('div');d.style.margin='8px 0 4px';d.innerHTML='<div class="pspair">'+psBtn()+phBtn()+'</div>';bb.insertBefore(d,bb.children[1]||null)};
@@ -2276,24 +2288,24 @@ function phPair(html){return '<div class="pspair">'+html.replace('class="ak wide
 function phReset(){PH={url:'',text:'',res:null,line:'',items:null,busy:false,err:'',seq:PH.seq+1,open:-1}}
 function phLines(){var r=PH.res;if(!r||!r.plan)return '';var ls=r.lines.concat(['전체']);
   return '<div class="phlines" role="radiogroup" aria-label="라인 고르기"><span class="phll">라인 고르기</span>'+ls.map(function(L){var on=PH.line===L;return '<button type="button" class="phl'+(on?' on':'')+'" role="radio" aria-checked="'+on+'" data-phline="'+esc(L)+'">'+esc(L)+'</button>'}).join('')+'</div>'}
-function phPick(line){var r=PH.res;if(!r)return;PH.line=line;PH.items=r.items.filter(function(x){return !r.plan||line==='전체'||x.line===line}).map(function(x){return {title:x.title,date:x.date,end:x.end||'',note:x.note||'',warn:x.warn||''}})}
+function phPick(line){var r=PH.res;if(!r)return;PH.line=line;PH.items=r.items.filter(function(x){return !r.plan||line==='전체'||x.line===line}).map(function(x){return {title:x.title,kind:x.kind||'',date:x.date,end:x.end||'',note:x.note||'',warn:x.warn||''}})}
 /* 메모 칸: 내용 줄 수만큼 늘어남 (최소 3줄, 입력할 때도) */
 function phGrow(t){if(!t)return;t.style.height='auto';var cs=getComputedStyle(t),lh=parseFloat(cs.lineHeight)||parseFloat(cs.fontSize)*1.6,bd=(parseFloat(cs.borderTopWidth)||0)+(parseFloat(cs.borderBottomWidth)||0),pad=(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0);
   var min=Math.ceil(lh*3+pad+bd),h=t.scrollHeight+(cs.boxSizing==='border-box'?bd:0);t.style.minHeight=min+'px';t.style.height=Math.max(min,h)+'px'}
 function phGrowAll(){[].forEach.call(document.querySelectorAll('textarea.phmemo'),phGrow)}
-function phSync(){(PH.items||[]).forEach(function(x,i){if(!document.getElementById('ph_t'+i))return;x.title=v$('ph_t'+i);x.date=v$('ph_d'+i);x.note=v$('ph_n'+i)})}
+function phSync(){(PH.items||[]).forEach(function(x,i){if(!document.getElementById('ph_t'+i))return;x.title=v$('ph_t'+i);x.date=v$('ph_d'+i);x.note=v$('ph_n'+i);if(document.getElementById('ph_k'+i))x.kind=v$('ph_k'+i);if(document.getElementById('ph_e'+i))x.end=v$('ph_e'+i)})}
 var _phDraw0=null;
 function phDraw(){var r=phDrawIn();phGrowAll();return r}
 function phDrawIn(){
-  if(!PH.items){return aB('<h3 class="ah">사진 올리고 일정 만들기</h3><p class="meta">안내문이나 주간생산계획 사진을 고르거나 찍으면 글자를 읽어 일정 초안을 만들어요. 사진은 휴대폰에서 줄여 보내고, 글자를 읽은 뒤 서버에서 바로 지워요. 저장하지 않아요.</p>'+
+  if(!PH.items){return aB('<h3 class="ah">사진 올리고 일정 만들기</h3><p class="meta">안내문이나 주간생산계획 사진을 고르거나 찍으면 AI(구글 Gemini 무료)가 문맥을 읽고 일정 초안을 만들어요. 사진은 휴대폰에서 줄여 한 번 보여 주기만 하고, 드라이브·시트 어디에도 저장하지 않아요.</p>'+
     (PH.url?'<img class="phthumb" src="'+PH.url+'" alt="고른 사진">':'')+
     '<label class="btn phpick" style="margin-top:16px;cursor:pointer">📷 '+(PH.url?'다른 사진 고르기·찍기':'사진 고르기·찍기')+'<input type="file" id="phsIn" accept="image/*" style="display:none"'+(PH.busy?' disabled':'')+'></label>'+
-    '<p class="meta" id="phsMsg" role="status" style="margin-top:10px;min-height:22px">'+(PH.busy?'사진의 글자를 읽는 중… (조금 걸려요)':'')+'</p>'+
-    (PH.err?'<div class="phfall" role="alert"><p>'+esc(PH.err)+'</p><button type="button" class="btn gray" data-psgo="1" style="margin-top:8px">글 붙여넣고 일정 만들기</button></div>':'')+
+    '<p class="meta" id="phsMsg" role="status" style="margin-top:10px;min-height:22px">'+(PH.busy?(PH.ai&&!PH.ai.ok?'기본 글자 읽기로 다시 읽는 중… (조금 걸려요)':'AI가 사진을 보고 문맥을 정리하는 중… (잠시만 기다려 주세요)'):'')+'</p>'+
+    (PH.ai&&!PH.ai.ok&&!PH.busy?aiBadge(PH.ai):'')+(PH.err?'<div class="phfall" role="alert"><p>'+esc(PH.err)+'</p><button type="button" class="btn gray" data-psgo="1" style="margin-top:8px">글 붙여넣고 일정 만들기</button></div>':'')+
     (PH.text&&!PH.busy?'<div style="margin-top:12px">'+fld('읽은 글 (고칠 수 있어요)','phsTxt',PH.text,{area:1,h:160,max:12000})+'<button class="btn gray" data-act="phRe" style="margin-top:8px">고친 글로 다시 찾기</button></div>':'')+
     '<p class="meta" style="margin-top:14px">글자가 또렷하게 나온 사진일수록 잘 읽어요. 주간생산계획 표는 라인을 골라 그 라인만 일정으로 만들 수 있어요.</p><div style="height:60px"></div>')}
   var it=PH.items,titles=[];it.forEach(function(x){if(titles.indexOf(x.title)<0)titles.push(x.title)});
-  var html='<h3 class="ah">찾은 일정 '+it.length+'개</h3>'+phLines()+(titles.length===1?'<p class="phctitle">'+esc(titles[0])+'</p>':'')+'<p class="meta phchint">올리기 전에 날짜와 내용을 한 번 더 봐 주세요. 고칠 줄은 「고치기」를 눌러 주세요.</p>'+
+  var html='<h3 class="ah">찾은 일정 '+it.length+'개</h3>'+aiBadge(PH.ai)+phLines()+(titles.length===1?'<p class="phctitle">'+esc(titles[0])+'</p>':'')+'<p class="meta phchint">올리기 전에 날짜와 내용을 한 번 더 봐 주세요. 고칠 줄은 「고치기」를 눌러 주세요.</p>'+
     (!it.length?'<p class="awarn">⚠ 이 라인에서는 일정을 찾지 못했어요. 다른 라인을 골라 보세요.</p>':'<div class="phcmp">');
   var lastD='';
   it.forEach(function(x,i){
@@ -2303,9 +2315,10 @@ function phDrawIn(){
     if(titles.length>1)html+='<div class="phcgt">'+esc(korD(x.date,1))+' · '+esc(x.title)+'</div>';
     if(PH.open===i){
       html+='<div class="phcedit"><div class="arow"><b>'+esc(korD(x.date,1))+' 고치는 중</b><button type="button" class="phsb" data-act="phClose" style="margin-left:auto">접기</button></div>'+
-        (x.warn?'<p class="awarn">⚠ '+esc(x.warn)+'</p>':'')+fldD('날짜','ph_d'+i,x.date,{req:1})+fld('일정 이름','ph_t'+i,x.title,{max:100})+fld('메모','ph_n'+i,x.note,{area:1,h:84,max:300}).replace('<textarea class="in"','<textarea class="in phmemo"')+'</div>';
+        (x.warn?'<p class="awarn">⚠ '+esc(x.warn)+'</p>':'')+fldD('날짜','ph_d'+i,x.date,{req:1})+fld('일정 이름','ph_t'+i,x.title,{max:100})+(PH.res&&!PH.res.plan?fldS('종류','ph_k'+i,x.kind||'','event')+fldD('끝나는 날 (하루면 비움)','ph_e'+i,x.end||''):'')+fld('메모','ph_n'+i,x.note,{area:1,h:84,max:300}).replace('<textarea class="in"','<textarea class="in phmemo"')+'</div>';
     }else{
       lines.forEach(function(l,k){html+='<div class="phcl'+(k?' sub':'')+'" data-phl="'+k+'"><span class="phclt">'+esc(l)+'</span><span class="phclb"><button type="button" class="phsb" data-act="phEdit" data-i="'+i+'">고치기</button><button type="button" class="phsb" data-act="phDel" data-i="'+i+'" data-l="'+k+'" data-n="'+lines.length+'">빼기</button></span></div>'});
+      if(PH.res&&!PH.res.plan&&(x.kind||x.end))html+='<p class="meta phkd">'+esc([x.kind?'종류 '+x.kind:'',x.end&&x.end>x.date?'~ '+korD(x.end,1)+'까지':''].filter(Boolean).join(' · '))+'</p>';
       if(x.warn)html+='<p class="awarn">⚠ '+esc(x.warn)+'</p>';
     }
     html+='</div>'});
@@ -2316,24 +2329,35 @@ function phUseText(text){PH.text=String(text||'');PH.res=planParse(PH.text,TODAY
   if(!PH.res.items.length){PH.items=null;PH.err='사진에서 날짜가 있는 일정을 찾지 못했어요. 아래 「읽은 글」을 고쳐서 다시 찾거나, 「글 붙여넣고 일정 만들기」를 써 주세요.';return phDraw()}
   PH.err='';phPick(PH.res.plan?(PH.res.lines.indexOf('병')>=0?'병':PH.res.lines[0]||'전체'):'');phDraw()}
 function phFail(msg){PH.busy=false;PH.items=null;PH.err=msg||PH_FALL;if($('#phsIn')||$('#admB'))phDraw()}
-function phFile(file){if(!file||PH.busy)return;var seq=++PH.seq;PH.busy=true;PH.err='';PH.text='';PH.items=null;phDraw();
-  mealPrep(file).then(function(p){if(seq!==PH.seq)return null;PH.url=p.url;phDraw();return phSmall(p).then(function(d){if(seq!==PH.seq)return null;
-    return admApi0('photoOcr',{data:d},true).then(function(r){if(seq!==PH.seq)return;PH.busy=false;PH.url='';
+function phUseAi(r){var plan=!!r.plan,ls=[];
+  var items=r.items.slice(0,60).map(function(x){var nt=plan?String(x.note||''):[x.time?'시간 '+x.time:'',x.place?'장소 '+x.place:'',String(x.note||'').replace(/\s*\n\s*/g,' ').trim()].filter(Boolean).join(' · ');
+    if(plan&&x.line&&ls.indexOf(x.line)<0)ls.push(x.line);return {title:String(x.title||(plan?'생산계획':'')),kind:String(x.kind||''),date:String(x.date||''),end:String(x.end||''),note:nt,warn:String(x.warn||''),line:String(x.line||'')}});
+  var lines=(r.lines||[]).filter(function(L){return ls.indexOf(L)>=0}).concat(ls.filter(function(L){return (r.lines||[]).indexOf(L)<0}));
+  PH.text='';PH.err='';PH.res={plan:plan,lines:plan?lines:[],items:items,ai:1};PH.ai={ok:1};
+  phPick(plan?(lines.indexOf('병')>=0?'병':lines[0]||'전체'):'');phDraw()}
+function phOcr(seq,d,note){PH.ai=note;phDraw();
+  return admApi0('photoOcr',{data:d},true).then(function(r){if(seq!==PH.seq)return;PH.busy=false;PH.url='';
       if(!r||!r.ok){var w={off:'지금은 사진 글자 읽기를 쓸 수 없어요. 「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',empty:'사진에서 글자를 찾지 못했어요. 더 밝고 또렷하게 다시 찍거나, 「글 붙여넣고 일정 만들기」에 글자를 붙여 넣어 주세요.',big:'사진이 너무 커요. 다시 찍어 주세요.'};
         return phFail(w[r&&r.why]||PH_FALL)}
-      phUseText(r.text)},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}phFail(PH_FALL)})})},
+      phUseText(r.text)},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}phFail(PH_FALL)})}
+function phFile(file){if(!file||PH.busy)return;var seq=++PH.seq;PH.busy=true;PH.err='';PH.text='';PH.items=null;PH.ai=null;phDraw();
+  mealPrep(file).then(function(p){if(seq!==PH.seq)return null;PH.url=p.url;phDraw();return phSmall(p).then(function(d){if(seq!==PH.seq)return null;
+    var mt=String(d).slice(0,8)==='iVBORw0K'?'image/png':'image/jpeg';
+    return admApi0('aiParseEvents',{image:d,mimeType:mt},true).then(function(r){if(seq!==PH.seq)return;
+      if(r&&r.mode==='ai'&&r.items&&r.items.length){PH.busy=false;PH.url='';return phUseAi(r)}
+      return phOcr(seq,d,aiWhy(r))},function(e){if(seq!==PH.seq)return;var m=e&&e.message||'';if(m==='ADM_NEED'){PH.busy=false;return admErr(e)}return phOcr(seq,d,aiWhy({mode:'fallback',reason:'error'}))})})},
   function(e){if(seq!==PH.seq)return;phFail((e&&e.message)||'사진을 열지 못했어요. 다른 사진으로 해 주세요')})}
 /* 드라이브 글자 읽기는 2MB 이하가 좋아서, 크면 조금 더 줄여요 (방향은 mealPrep이 이미 바로잡음) */
 function phSmall(p){if(p.data.length<=2600000)return Promise.resolve(p.data);
   return new Promise(function(res){var i=new Image();i.onload=function(){var out=p.data;[[1800,.7],[1500,.65],[1200,.6]].some(function(t){var k=Math.min(1,t[0]/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',t[1]).split(',')[1]||'';return out.length<=2600000});res(out)};i.onerror=function(){res(p.data)};i.src=p.url})}
-function phSave(b){phSync();var it=PH.items||[];if(!it.length)return;
-  for(var i=0;i<it.length;i++){var x=it[i];if(!x.title)return toast((i+1)+'번째 일정의 이름을 적어 주세요');if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return toast((i+1)+'번째 일정의 날짜를 골라 주세요')}
-  var names=it.slice(0,4).map(function(x){return korD(x.date,1)+' '+x.title}).join(' · ')+(it.length>4?' 외 '+(it.length-4)+'개':'');
+function phSave(b){if(PH.saving||(b&&b.disabled))return;phSync();var it=PH.items||[];if(!it.length)return;
+  for(var i=0;i<it.length;i++){var x=it[i];if(!x.title)return toast((i+1)+'번째 일정의 이름을 적어 주세요');if(!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return toast((i+1)+'번째 일정의 날짜를 골라 주세요');if(x.end&&!/^\d{4}-\d{2}-\d{2}$/.test(x.end))return toast((i+1)+'번째 일정의 끝나는 날을 달력에서 골라 주세요');if(x.end&&x.end<x.date)return toast((i+1)+'번째 일정의 끝나는 날이 날짜보다 앞이에요')}
+  PH.saving=true;var names=it.slice(0,4).map(function(x){return korD(x.date,1)+' '+x.title}).join(' · ')+(it.length>4?' 외 '+(it.length-4)+'개':'');
   return admAsk({t:'일정 '+it.length+'개를 올릴까요?',b:(tmOn()?'[테스트 모드] 테스트 탭에만 저장되고 조합원에게는 보이지 않아요. ':'조합원 일정 화면에 바로 보여요. 알림에는 내용이 나오지 않아요. ')+names}).then(function(ok){
-    if(!ok)return toast('취소했어요. 아무것도 올라가지 않았어요');busy(b,true,'올리는 중');var done=0,tm=tmOn();
+    if(!ok){PH.saving=false;return toast('취소했어요. 아무것도 올라가지 않았어요')}busy(b,true,'올리는 중');var done=0,tm=tmOn();
     var step=function(){if(done>=it.length){busy(b,false);phReset();admSheetClose();toast((tm?'테스트 탭에 ':'')+'일정 '+done+'개를 올렸어요');return admLoad().then(null,admErr)}
-      var x=it[done];return admApi0('rowSave',{tab:'event',row:0,v:{title:x.title,kind:'',date:x.date,end:'',note:String(x.note||'').slice(0,300),show:'공개'}}).then(function(){done++;return step()},function(e){
-        busy(b,false);PH.items=it.slice(done);phDraw();var m=e&&e.message||'';if(m==='ADM_TM'||m==='ADM_NEED'||m==='TM_CHANGED')return admErr(e);toast((done?done+'개는 올렸어요. ':'')+'남은 '+(it.length-done)+'개는 못 올렸어요: '+m);if(done)admLoad().then(null,function(){})})};
+      var x=it[done];return admApi0('rowSave',{tab:'event',row:0,v:{title:x.title,kind:x.kind||'',date:x.date,end:x.end&&x.end>x.date?x.end:'',note:String(x.note||'').slice(0,300),show:'공개'}}).then(function(){done++;return step()},function(e){
+        busy(b,false);PH.saving=false;PH.items=it.slice(done);phDraw();var m=e&&e.message||'';if(m==='ADM_TM'||m==='ADM_NEED'||m==='TM_CHANGED')return admErr(e);toast((done?done+'개는 올렸어요. ':'')+'남은 '+(it.length-done)+'개는 못 올렸어요: '+m);if(done)admLoad().then(null,function(){})})};
     return step()})}
 document.addEventListener('click',function(e){if(!ADM)return;var b=e.target.closest('[data-phgo],[data-phline],[data-act="phRe"],[data-act="phDel"],[data-act="phBack"],[data-act="phSave"],[data-act="phEdit"],[data-act="phClose"]');if(!b)return;e.preventDefault();e.stopPropagation();
   if(b.dataset.phgo){phReset();if(AD.mode==='sheet'){AD.row=null;return phDraw()}return admSheet(phDraw)}
@@ -2351,6 +2375,59 @@ document.addEventListener('click',function(e){if(!ADM)return;var b=e.target.clos
 document.addEventListener('input',function(e){if(e.target&&e.target.classList&&e.target.classList.contains('phmemo'))phGrow(e.target)},true);
 document.addEventListener('change',function(e){if(!ADM||!e.target||e.target.id!=='phsIn')return;var f=e.target.files&&e.target.files[0];e.target.value='';if(f)phFile(f)},true);
 
+/* ===== v24 작성 중 나가기 경고 =====
+   글을 쓰거나 고치는 중에 닫기·← 목록·탭 이동·뒤로가기·새로고침을 누르면 「작성 중인 내용이 있어요」를 먼저 물어요.
+   아무것도 쓰거나 바꾸지 않았으면 묻지 않고 바로 나가요. 저장하고 나면 묻지 않아요. 내용은 어디에도 따로 저장하지 않아요. */
+var XG={pass:false,pushed:false,open:false};
+var XG_F='input,textarea,select,[data-pills]';
+function xgVal(e){if(e.hasAttribute&&e.hasAttribute('data-pills'))return [].map.call(e.children,function(c){return c.getAttribute('aria-pressed')==='true'?'1':'0'}).join('');
+  return e.type==='checkbox'||e.type==='radio'?(e.checked?'1':'0'):e.type==='file'?'':String(e.value==null?'':e.value)}
+function xgSnap(n){if(!n||n.nodeType!==1||(n.classList&&n.classList.contains('m2gh')))return;var l=[].slice.call(n.querySelectorAll(XG_F));if(n.matches&&n.matches(XG_F))l.push(n);
+  l.forEach(function(e){if(e._g0===undefined)e._g0=xgVal(e)})}
+new MutationObserver(function(ms){ms.forEach(function(m){[].forEach.call(m.addedNodes,xgSnap)})}).observe(document.body,{childList:true,subtree:true});
+function xgFields(root){return !!root&&[].some.call(root.querySelectorAll(XG_F),function(e){if(e.type==='file'||e.type==='hidden'||e.closest('.m2gh')||e.hasAttribute('data-xg-skip'))return false;return e._g0!==undefined&&xgVal(e)!==e._g0})}
+function xgHas(id){var e=document.getElementById(id);return !!(e&&String(e.value||'').trim())}
+function xgAdm(w){if(!ADM||!w)return false;var b=w.querySelector('#admB');if(!b)return false;
+  if(b.querySelector('#psTxt'))return !!(PS.busy||xgHas('psTxt'));
+  if(b.querySelector('[data-psi]'))return !!(PS.items&&PS.items.length);
+  if(b.querySelector('#phsIn,[data-phi],[data-act="phSave"]'))return !!(PH.busy||PH.url||PH.text||(PH.items&&PH.items.length));
+  if(AD.mlf&&b.querySelector('#mlIn,[data-ml]'))return !!AD.mlf.prep||xgFields(b);
+  if(AD.plf&&b.querySelector('#plIn,[data-pl]'))return !!AD.plf.prep||xgFields(b);
+  return xgFields(b)}
+function xgSheet(){return xgAdm($('#adm.sheet'))}
+function xgInl(){return view==='adm'&&xgAdm($('#adm.inl'))}
+function xgPage(){var p=$('#page');if(!p||p.hidden)return false;return [].some.call(p.querySelectorAll('#cmIn,#pT,#pB,[id^="re-"] textarea'),function(e){return !!String(e.value||'').trim()})}
+function xgTalk(){if(view!=='talk'||!T||!(T.step>=1&&T.step<=3))return false;return !!(String(T.title||'').trim()||String(T.body||'').trim()||xgHas('tT')||xgHas('tB'))}
+function xgWhich(){return xgSheet()?'sheet':xgPage()?'page':xgInl()?'inl':xgTalk()?'talk':''}
+/* 나가기를 고르면 쓰던 초안을 비워요 (다음에 열 때 새로) */
+function xgClear(w){if(w==='talk'){T.title='';T.body='';['tT','tB'].forEach(function(id){var e=document.getElementById(id);if(e)e.value=''})}
+  if(w==='page')[].forEach.call(document.querySelectorAll('#page #cmIn,#page #pT,#page #pB,#page [id^="re-"] textarea'),function(e){e.value=''});
+  if(w==='sheet'||w==='inl'){PS={txt:'',items:null};phReset();AD.mlf=null;AD.plf=null}}
+function xgExit(w){XG.pass=true;try{if(w==='sheet')admSheetClose();else if(w==='page')closePage();else if(w==='talk'){T={step:0,kind:'',cat:'',title:'',body:''};drawTalk()}else if(w==='inl'){AD.gid=AD.iid=AD.row=AD.mrow=null;admDraw()}}finally{XG.pass=false}}
+function xgAsk(){if(XG.open)return Promise.resolve(false);XG.open=true;return new Promise(function(res){var w=document.createElement('div');w.className='mdl xgAsk';w.setAttribute('role','alertdialog');w.setAttribute('aria-modal','true');w.setAttribute('aria-labelledby','xgT');
+  w.innerHTML='<div class="box"><h2 id="xgT">작성 중인 내용이 있어요</h2><p>지금 나가면 작성 중인 내용이 사라져요.</p><div class="row"><button class="btn" data-xg="0">계속 작성</button><button class="btn red" data-xg="1">나가기</button></div></div>';
+  var done=function(v){if(!w.parentNode)return;document.removeEventListener('keydown',key,true);w.remove();XG.open=false;res(v)},key=function(e){if(e.key==='Escape'){e.stopPropagation();done(false)}};
+  w.addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('[data-xg]');if(b)return done(b.dataset.xg==='1');if(e.target===w)done(false)});document.addEventListener('keydown',key,true);
+  document.body.appendChild(w);setTimeout(function(){var c=w.querySelector('[data-xg="0"]');c&&c.focus()},30)})}
+/* 어떤 버튼이 어떤 작성 화면을 닫는지 */
+function xgScope(t){if(!t||!t.closest)return '';var a;
+  if(t.closest('.xgAsk,.mdl,.pop'))return '';
+  if((a=t.closest('#admX'))){var w=a.closest('#adm');return w&&w.classList.contains('sheet')?(xgSheet()?'sheet':''):(xgInl()?'inl':'')}
+  if(t.closest('#pageBack'))return xgPage()?'page':'';
+  if((a=t.closest('#adm [data-back],#adm [data-ml="back"],#adm [data-pl="back"],#adm [data-psgo],#adm [data-phgo],#adm [data-at]'))){var w2=a.closest('#adm');if(a.closest('[data-psgo],[data-phgo]')&&a.closest('.phfall'))return '';return w2&&w2.classList.contains('sheet')?(xgSheet()?'sheet':''):(xgInl()?'inl':'')}
+  if(t.closest('[data-go]'))return xgWhich();
+  return ''}
+window.addEventListener('click',function(e){if(XG.pass)return;var w=xgScope(e.target);if(!w)return;var el=e.target;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  xgAsk().then(function(ok){if(!ok)return;xgClear(w);XG.pass=true;try{el.click()}finally{XG.pass=false}})},true);
+/* 휴대폰 뒤로가기: 쓰는 중일 때만 한 칸을 걸어 두고 먼저 물어요 */
+function xgArm(){if(XG.pushed||!xgWhich())return;try{history.pushState({xg:1},'',location.href);XG.pushed=true}catch(e){}}
+document.addEventListener('input',function(){setTimeout(xgArm,0)},true);
+document.addEventListener('click',function(){setTimeout(xgArm,0)});
+window.addEventListener('popstate',function(){if(!XG.pushed)return;XG.pushed=false;var w=xgWhich();
+  if(!w){if($('#adm.sheet'))admSheetClose();else if(!$('#page').hidden)closePage();return}
+  try{history.pushState({xg:1},'',location.href);XG.pushed=true}catch(e){}
+  xgAsk().then(function(ok){if(!ok)return;xgClear(w);xgExit(w)})});
+window.addEventListener('beforeunload',function(e){if(XG.pass||!xgWhich())return;e.preventDefault();e.returnValue=''});
 })();
 </script>
 
